@@ -9,7 +9,7 @@ BunnyWarfare ist ein Spiel von **[MatGame](https://github.com/Real-TTX/MatGame)*
 die Anmeldung der Apps, das Portal und die Administration; BunnyWarfare steckt als Plugin darin.
 
 - **Spiel für Spieler: komplett 3D** – Hauptmenü, Anmeldung (Konto oder Gast), Online-Lobbys, Neues Spiel, Rangliste, Profil und das Spiel selbst laufen in einer Vollbild-App über einer lebenden Insel (three.js, Cartoon-Look). Der Server rechnet jeden Schuss (keine Schummelei im Browser), Echtzeit über SignalR.
-- **Online und offline:** im Browser auf einem MatGame-Server (`/bunnywarfare/`); in der App gegen den voreingestellten Server, einen selbst eingetragenen – oder ganz ohne Netz gegen Bots, mit eigenem Fortschritt auf dem Gerät.
+- **Online und offline:** Im Browser auf [dem öffentlichen MatGame-Server](https://games.rltx.de/bunnywarfare/) spielen. In der App ist derselbe Server voreingestellt. Du kannst einen eigenen eintragen oder offline gegen Bots spielen, mit eigenem Fortschritt auf dem Gerät.
 - **Welten mit Details:** natürliche Küsten mit Stränden und Klippen, animiertes Wasser mit Schaum, Gras im Wind, Bäume, Häuser, Höhlen, ein Dschungeltempel, Tiere, Wolken – kein sichtbarer Kartenrand; Deko wird von Explosionen zerstört.
 - **Profil, Level und Kleiderschrank:** Jedes fertige Spiel bringt XP (mehr für Siege, K.O. und Schaden; wer sofort aufgibt, bekommt nichts), bis Level 30. Mit Leveln, Siegen und K.O. werden Felle, Hüte, Gesichter und Porträtrahmen frei – teils richtig wild 🔥. Gäste spielen mit, landen aber nicht in der Rangliste; aus einem Gast wird mit einem Klick ein Konto.
 - **Multiplayer:** Lobby mit Einladungslink, 2–8 Teams, Bots in drei Stärken, Zuschauen, Chat, Rangliste.

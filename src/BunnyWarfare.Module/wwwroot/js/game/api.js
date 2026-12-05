@@ -1,5 +1,5 @@
 // Where and as whom the player app plays, and the game API – through the MatGame SDK (../matgame, a copy: never edit it here).
-//   browser : the master that serves the page (games.matthix.de/bunnywarfare/), signed in with its cookie (account or guest)
+//   browser : the master that serves the page (games.rltx.de/bunnywarfare/), signed in with its cookie (account or guest)
 //   app     : a master chosen in the "Server" panel (device token), or offline: the game runs in the app (BunnyWarfare.Local) as the local guest
 // The calls are the same in every mode: api.get('/home') is GET <base>api/home on the master, or the local game in the app.
 import { connect, host, servers, OnlineTransport, LocalTransport, status, isUpdateError, normalizeServer } from '../matgame/index.js';
