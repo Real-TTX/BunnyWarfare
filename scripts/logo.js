@@ -7,7 +7,7 @@
 //   logo      the mark with the word mark (light surfaces), logo-dark (dark surfaces)
 //   hero      the large picture of the start page: the mark on a hill with the word mark beside it
 // It also writes the app's icon sprite (wwwroot/img/app-icons.svg): the mark and a few icons of the game as line icons (24 x 24, like Lucide).
-// The PNG icons are made from these files with scripts/icons.ps1 (Edge headless).
+// The PNG icons are made from these files with scripts/icons.ps1 (Playwright's headless shell).
 //   node scripts/logo.js
 const fs = require('fs');
 const path = require('path');

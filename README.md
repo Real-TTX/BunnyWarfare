@@ -76,6 +76,6 @@ docs/PROTOCOL.md          das Protokoll zwischen Spieler-App und Server (online 
 ## Logo
 
 `node scripts/logo.js` schreibt das Logo in allen Detailstufen (Favicon, Mark, Maskable, Mono, Wortmarke hell/dunkel, Hero) nach `docs/logo` und `wwwroot/img/logo`;
-`./scripts/icons.ps1` zeichnet daraus die PNG-Icons (Edge headless).
+`./scripts/icons.ps1` zeichnet daraus die PNG-Icons (Playwright's headless shell).
 
 <p><img src="docs/logo/bunnywarfare-mark.svg" width="64" alt="Mark" /> <img src="docs/logo/bunnywarfare-favicon.svg" width="32" alt="Favicon" /> <img src="docs/logo/bunnywarfare-logo.svg" height="40" alt="Logo" /></p>
