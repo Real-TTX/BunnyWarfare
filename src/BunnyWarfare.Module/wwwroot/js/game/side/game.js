@@ -2,7 +2,6 @@
 // a rabbit's position is the point where its feet touch the ground.
 const STEP = 1 / 120;
 const DEG = Math.PI / 180;
-const GRAVITY = 540;
 const WALK = 109;
 const CHARGE_TIME = 1.65;
 const NAMES = ['Klopfer', 'Flocke', 'Möhrchen', 'Bommel', 'Schnuffel', 'Zottel', 'Lotte', 'Hops'];
@@ -22,6 +21,9 @@ const position = b => ({ id: b.id, team: b.team, x: b.x, y: b.y - 19 });
 
 // The same ballistic preview runs against local terrain or the server's crater history.
 export class Trajectory {
+    get inOrbit() { return this.land.id === 'station'; }
+    get gravity() { return this.inOrbit ? 270 : 540; }
+
     projectile(angle, power, direction, kind) {
         const vx = Math.cos(angle * DEG) * direction;
         const vy = -Math.sin(angle * DEG);
@@ -37,7 +39,7 @@ export class Trajectory {
     trace(shot) {
         shot.age += STEP;
         shot.vx += STEP * this.wind * 11;
-        shot.vy += STEP * GRAVITY;
+        shot.vy += STEP * this.gravity;
         const steps = Math.max(1, Math.ceil(Math.hypot(shot.vx, shot.vy) * STEP / 2));
         for (let i = 0; i < steps; i++) {
             shot.x += shot.vx * STEP / steps;
@@ -110,9 +112,9 @@ export class SideGame extends Trajectory {
         this.phase = 'aim';
         this.remaining = this.seconds;
         this.stamina = 1;
-        this.wind = Math.round(this.random() * 100 - 50) / 10;
-        this.angle = 34;
-        this.power = this.savedPower = 0.6;
+        this.wind = this.inOrbit ? 0 : Math.round(this.random() * 100 - 50) / 10;
+        this.angle = this.inOrbit ? 40 : 34;
+        this.power = this.savedPower = this.inOrbit ? .36 : .6;
         this.weapon = 'carrot';
         this.charging = false;
         this.plan = null;
@@ -272,7 +274,7 @@ export class SideGame extends Trajectory {
         }
         if (b.grounded && land.solid(b.x, b.y)) return;
         b.grounded = false;
-        b.vy += STEP * 900;
+        b.vy += STEP * (this.inOrbit ? 450 : 900);
         const dy = b.vy * STEP;
         const count = Math.ceil(Math.abs(dy));
         for (let i = 0; i < count; i++) {
@@ -399,7 +401,7 @@ export class SideGame extends Trajectory {
             // Try low and high arcs, rejecting shots that would hit the nearby ground.
             for (let time = 0.3; time <= 3.8; time += 0.18) {
                 const vx = (t.x - b.x) / time - this.wind * 11 * time / 2;
-                const vy = (t.y - b.y) / time - GRAVITY * time / 2;
+                const vy = (t.y - b.y) / time - this.gravity * time / 2;
                 const angle = pitch(Math.atan2(-vy, Math.abs(vx)) / DEG);
                 const power = clamp((Math.hypot(vx, vy) - 140) / 815, 0.03, 1);
                 const facing = Math.sign(vx) || 1;

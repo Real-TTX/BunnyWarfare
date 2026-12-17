@@ -504,7 +504,7 @@ export class Landscape {
         }
         c.save();
         c.drawImage(this.sky, 0, 0);
-        if (this.venue) venueMotion(c, land.id, steady ? 0 : time);
+        if (this.venue) venueMotion(c, land.id, steady ? 0 : time, land);
         else atmosphere(c, land.id, steady ? 0 : time, p);
         c.drawImage(this.ground, 0, CUT_TOP - 24);
         c.restore();

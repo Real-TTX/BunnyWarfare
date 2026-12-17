@@ -1,6 +1,48 @@
+import { box, ramp, disc, glow, line, shape, sparkle } from './ink.js';
+import * as castle from './castle.js';
+import * as station from './station.js';
+import * as fleet from './fleet.js';
+
+const art = { castle, station, fleet };
+
 // Solid surfaces of the built environments. All rectangles are [left, right) × [top, bottom).
 // The server mirrors the very same shapes in SideTerrain.Platforms. Both tests verify mask hashes.
 const halves = {
+    castle: [
+        [32, 206, 346, 682, 'tower'],
+        [206, 443, 426, 535, 'wall'],
+        [263, 350, 535, 682, 'pier'],
+        [443, 599, 367, 682, 'tower'],
+        [599, 720, 443, 476, 'bridge'],
+        [32, 64, 319, 346, 'merlon'],
+        [174, 206, 334, 346, 'merlon'],
+        [227, 254, 403, 426, 'merlon'],
+        [367, 394, 403, 426, 'merlon'],
+        [450, 477, 344, 367, 'merlon'],
+        [563, 590, 344, 367, 'merlon'],
+    ],
+    station: [
+        [42, 219, 461, 522, 'pod'],
+        [256, 376, 365, 442, 'reactor'],
+        [430, 591, 443, 499, 'pod'],
+        [635, 720, 336, 426, 'hub'],
+        [275, 357, 442, 518, 'core'],
+        [172, 459, 581, 608, 'solar'],
+        [478, 555, 499, 559, 'core'],
+        [589, 720, 544, 578, 'link'],
+        [676, 720, 426, 477, 'core'],
+    ],
+    fleet: [
+        [32, 208, 361, 441, 'cabin'],
+        [32, 617, 441, 523, 'broadside'],
+        [66, 596, 523, 594, 'guns'],
+        [110, 544, 594, 650, 'hold'],
+        [165, 472, 650, 682, 'keel'],
+        [415, 464, 400, 441, 'cargo'],
+        [591, 642, 408, 455, 'bow'],
+        [617, 642, 455, 489, 'prow'],
+        [642, 720, 434, 455, 'plank'],
+    ],
     city: [
         [33, 205, 402, 682, 'brick'],
         [254, 395, 465, 682, 'cyan'],
@@ -39,6 +81,24 @@ const halves = {
 };
 
 export const venues = {
+    castle: {
+        id: 'castle', name: 'Burg Zottelstein', hazard: 'water',
+        description: 'Spring von Zinne zu Zinne oder spreng die Zugbrücke über dem Burggraben.',
+        sky: ['#368be5', '#8dd8ff', '#fff5cb', '#b2e0c3'], ocean: ['#b4fff7', '#2dccce', '#1081aa', '#133969'],
+        edge: ['#222038', '#534350', '#fff0bd', '#caab86'], foam: '#e5fff7',
+    },
+    station: {
+        id: 'station', name: 'Raumstation Nova', hazard: 'space',
+        description: 'Halbe Schwerkraft und kein Wind. Spring weiter und schieß mit weniger Kraft.',
+        sky: ['#080924', '#181047', '#2b1d5b', '#0a0d2f'], ocean: ['#552d83', '#201246', '#0b0925', '#06061d'],
+        edge: ['#141432', '#493d82', '#cffaff', '#538bb5'],
+    },
+    fleet: {
+        id: 'fleet', name: 'Korsarenduell', hazard: 'water',
+        description: 'Zwei Piratenschiffe, eine schmale Planke. Schieß vom Heck oder entere das andere Deck.',
+        sky: ['#3183d0', '#88ddf4', '#ffe6ad', '#f7ac83'], ocean: ['#b4fff4', '#23d6dc', '#0a82b0', '#112d61'],
+        edge: ['#311c32', '#68272a', '#ffe9a3', '#d08039'], foam: '#e5fff9',
+    },
     city: {
         id: 'city', name: 'Dachgeflüster', hazard: 'street',
         description: 'Über sieben Dächer bis zum Uhrturm. Wer den Sprung verpasst, landet auf der Straße.',
@@ -80,6 +140,7 @@ export function buildVenue(id, mask, surface) {
 
 export function venueSky(c, venue, rand) {
     box(c, ramp(c, 0, 605, ...venue.sky), 0, 0, 1440, 700);
+    art[venue.id]?.sky(c, rand);
     if (venue.id === 'city') skyline(c, rand);
     if (venue.id === 'mine') cavern(c, rand);
     if (venue.id === 'factory') foundry(c, rand);
@@ -92,6 +153,7 @@ export function venueTexture(c, id, rand) {
         c.beginPath();
         c.rect(0, 0, w, h);
         c.clip();
+        art[id]?.texture(c, w, h, kind, rand, left, top);
         if (id === 'city') facade(c, w, h, kind, rand, left);
         if (id === 'mine') shaft(c, w, h, kind, rand);
         if (id === 'factory') platform(c, w, h, kind, rand);
@@ -99,68 +161,19 @@ export function venueTexture(c, id, rand) {
     });
 }
 
-export function venueMotion(c, id, time) {
+export function venueMotion(c, id, time, land) {
+    art[id]?.motion(c, time, land);
     if (id === 'city') express(c, time);
     if (id === 'mine') mineCarts(c, time);
     if (id === 'factory') machinery(c, time);
 }
 
 export function venueHazard(c, venue, time) {
+    if (venue.id === 'station') station.hazard(c, venue, time);
     if (venue.id === 'city') traffic(c, venue, time);
     if (venue.id === 'factory') lava(c, venue, time);
 }
 
-
-// Small canvas primitives used by the static scenery and by the moving details.
-function box(c, color, x, y, w, h, radius = 0) {
-    c.fillStyle = color;
-    if (!radius) c.fillRect(x, y, w, h);
-    else {
-        c.beginPath();
-        c.roundRect(x, y, w, h, radius);
-        c.fill();
-    }
-}
-
-function ramp(c, y, h, ...colors) {
-    const g = c.createLinearGradient(0, y, 0, y + h);
-    colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v));
-    return g;
-}
-
-function disc(c, color, x, y, r, h = r) {
-    c.fillStyle = color;
-    c.beginPath();
-    c.ellipse(x, y, r, h, 0, 0, Math.PI * 2);
-    c.fill();
-}
-
-function glow(c, color, x, y, r) {
-    const g = c.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, color);
-    g.addColorStop(1, color.slice(0, 7) + '00');
-    disc(c, g, x, y, r);
-}
-
-function line(c, color, width, ...points) {
-    c.strokeStyle = color;
-    c.lineWidth = width;
-    c.beginPath();
-    for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
-    c.stroke();
-}
-
-function shape(c, color, ...points) {
-    c.fillStyle = color;
-    c.beginPath();
-    for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
-    c.fill();
-}
-
-function sparkle(c, color, x, y, s) {
-    shape(c, color, x - s, y, x - 1, y - 1, x, y - s * 1.4, x + 1, y - 1,
-        x + s, y, x + 1, y + 1, x, y + s * 1.4, x - 1, y + 1);
-}
 
 // The city. The first silhouettes are just silhouettes at dusk. The near roofs,
 // windows, clock hands and cooling units below are part of the breakable surface.

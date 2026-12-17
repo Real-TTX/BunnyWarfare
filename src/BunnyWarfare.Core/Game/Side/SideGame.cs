@@ -43,10 +43,14 @@ public sealed partial class SideGame
     private SideBotPlan? plan;
     private double botStart;
 
+    private bool InOrbit => map == "station";
+
     public int Turn { get; private set; }
     public int ActiveTeam => active.Team;
     public bool Over => phase == "over";
     public int? Winner { get; private set; }
+    public static bool SupportsMap(string? map) => SideTerrain.Supports(map);
+
     public bool CanAct => phase == "aim" && !bots[ActiveTeam];
     public int CutCount => cuts.Count;
     public bool HasFired { get; private set; }
@@ -110,9 +114,10 @@ public sealed partial class SideGame
         phase = "aim";
         botStart = remaining = turnSeconds;
         stamina = 1;
-        wind = Math.Floor(RandomUnit() * 100 - 49.5) / 10;
-        angle = 34;
-        power = savedPower = 0.6;
+        wind = InOrbit ? 0 : Math.Floor(RandomUnit() * 100 - 49.5) / 10;
+        // Keep the initial guide on the board even in reduced gravity.
+        angle = InOrbit ? 40 : 34;
+        power = savedPower = InOrbit ? 0.36 : 0.6;
         weapon = "carrot";
         move = tilt = 0;
         charging = false;
@@ -339,7 +344,7 @@ public sealed partial class SideGame
         }
         if (b.Grounded && land.Solid(b.X, b.Y)) return;
         b.Grounded = false;
-        b.Vy += Step * 900;
+        b.Vy += Step * (InOrbit ? 450 : 900);
         var dy = b.Vy * Step;
         var count = (int)Math.Ceiling(Math.Abs(dy));
         for (var i = 0; i < count; i++)

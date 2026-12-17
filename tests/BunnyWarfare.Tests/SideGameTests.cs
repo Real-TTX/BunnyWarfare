@@ -29,12 +29,15 @@ public sealed class SideGameTests
     [InlineData("meadow", "drill", 829.3646505, 421.5114392, 11, 200, 196)]
     [InlineData("dusk", "beet", 952.7647045, 519.0371386, 1, 200, 147)]
     [InlineData("frost", "carrot", 509.4007669, 359.0664582, 1, 100, 200)]
+    [InlineData("castle", "carrot", 850.4100723, 359.1716977, 1, 200, 179)]
+    [InlineData("fleet", "carrot", 902.8014708, 421.5681366, 1, 200, 145)]
+    [InlineData("station", "carrot", 681.1537283, 336.1614106, 1, 200, 200)]
     public void ShotsAgreeWithLocalSimulation(string map, string kind, double x, double y, int cuts, int hp0, int hp1)
     {
         var game = new SideGame(map, [false, false], 2, 45, 1);
         game.Input("select", weapon: kind);
         game.Input("charge");
-        game.Update(1);
+        game.Update(map == "station" ? 0.6 : 1);
         game.Input("release");
         Assert.Single(game.Snapshot(0).Shots);
         game.Update(8);
@@ -187,9 +190,12 @@ public sealed class SideGameTests
     [InlineData("beet", 1.48)]    // two bounces
     [InlineData("drill", 1.48)]   // six tunnel cuts
     [InlineData("cabbage", 1.48)] // five independently moving fragments
-    public void MidFlightCheckpointCreatesTwoIndependentDeterministicCopies(string weapon, double elapsed)
+    [InlineData("carrot", 0.317, "castle")]
+    [InlineData("carrot", 0.317, "station")]
+    [InlineData("carrot", 0.317, "fleet")]
+    public void MidFlightCheckpointCreatesTwoIndependentDeterministicCopies(string weapon, double elapsed, string map = "meadow")
     {
-        var original = new SideGame("meadow", [false, true], 2, 45, 1);
+        var original = new SideGame(map, [false, true], 2, 45, 1);
         original.Input("select", weapon: weapon);
         original.Input("charge");
         original.Update(1);
@@ -213,6 +219,24 @@ public sealed class SideGameTests
             Assert.Equal(expected, JsonSerializer.Serialize(first.Save()));
             Assert.Equal(expected, JsonSerializer.Serialize(second.Save()));
         }
+    }
+
+    [Fact]
+    public void NovaRetainsLowGravityAndZeroWindAcrossCheckpoints()
+    {
+        var game = new SideGame("station", [false, false], 2, 45, 1);
+        var start = game.Snapshot(0);
+        Assert.Equal(0, start.Wind);
+        game.Input("jump");
+        game.Update(0.95);
+        var restored = RoundTrip(game);
+        Assert.True(start.Bunnies[0].Y - restored.Snapshot(0).Bunnies[0].Y > 190);
+        restored.Update(1.05);
+        Assert.True(restored.Snapshot(0).Bunnies[0].Grounded);
+        restored.Input("skip");
+        restored.Update(1);
+        Assert.Equal(2, restored.Turn);
+        Assert.Equal(0, restored.Snapshot(0).Wind);
     }
 
     [Fact]

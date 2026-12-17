@@ -54,7 +54,7 @@ internal sealed partial class SideRoom
 
     public SideRoom(Player host, string connection, string map, int count, int size, int seconds, bool isPublic, DateTime now)
     {
-        if (map is not ("meadow" or "dusk" or "frost" or "city" or "mine" or "factory") || count is < 2 or > 4 || size is < 1 or > 2 || seconds is not (30 or 45 or 60))
+        if (!SideGame.SupportsMap(map) || count is < 2 or > 4 || size is < 1 or > 2 || seconds is not (30 or 45 or 60))
             throw new HubException("Ungültige Einstellungen für die 2D-Partie.");
         (_map, _count, _size, _seconds, IsPublic, HostId) = (map, count, size, seconds, isPublic, host.Id);
         Join(host, connection, now);

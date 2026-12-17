@@ -8,7 +8,7 @@ Allein gegen Bots oder mit Freunden über das Netz – im Browser, als Windows-A
 BunnyWarfare ist ein Spiel von **[MatGame](https://github.com/Real-TTX/MatGame)**, dem Master der Mat-Spiele: MatGame kümmert sich um Konten, Gäste,
 die Anmeldung der Apps, das Portal und die Administration; BunnyWarfare steckt als Plugin darin.
 
-- **Klassik 2D** – In der Seitenansicht springen die Hasen über Schluchten und graben Krater und Tunnel in den Boden. Auf sechs Karten treten bis zu vier Teams an. Spiele am selben Gerät oder online, mit Freunden oder gegen Bots.
+- **Klassik 2D** – In der Seitenansicht springen die Hasen über Schluchten und graben Krater und Tunnel in den Boden. Auf neun Karten treten bis zu vier Teams an. Spreng die Zugbrücke von Burg Zottelstein, spring bei halber Schwerkraft über die Raumstation Nova oder entere im Korsarenduell das gegnerische Schiff. Spiele am selben Gerät oder online, mit Freunden oder gegen Bots.
 - **18 Karten in 3D** – Neben zwölf Inseln gibt es sechs Arenen. Kämpfe auf den Zinnen von Burg Zottelstein, entere beim Korsarenduell das andere Schiff oder nutze die geringe Schwerkraft auf der Raumstation Nova. Auch das Neonviertel, das Stahlwerk und die Rotsteinschlucht findest du im Schnellspiel und unter „Eigene Partie“ über den Filter „Arenen“.
 - **Welttour** – 13 Etappen führen vom Möhrchen-Atoll bis zum Finale im Orbit auf der Raumstation Nova. Jeder Sieg öffnet die nächste Karte. Wer schneller gewinnt, holt bis zu drei Sterne pro Etappe. Die Bestleistung bleibt pro Spieler und Server auf diesem Gerät.
 - **Schnellspiel** – Such dir eine Karte aus, dreh sie in der 3D-Vorschau und wähle Gegner und Kistenhäufigkeit. Gegen reine Bot-Teams hast du den ersten Zug.

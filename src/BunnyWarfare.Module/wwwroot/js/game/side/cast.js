@@ -333,7 +333,7 @@ function ring(c, x, y, radius, width, color) {
     c.stroke();
 }
 
-function burst(c, e, steady) {
+function burst(c, e, steady, space) {
     const age = e.age;
     const splash = e.type === 'splash';
     const blast = e.type === 'blast';
@@ -369,7 +369,9 @@ function burst(c, e, steady) {
             : (blast ? h * speed : -Math.abs(h) * speed) - progress * (blast ? 29 : 14);
         const size = r * (.1 + i % 4 * .04) * (1 - progress);
         c.globalAlpha = Math.min(1, 2 * (1 - progress));
-        if (splash) {
+        if (splash && space) {
+            star(c, x, -(Math.abs(h) + 35) * speed, size, i % 2 ? '#9ef5ff' : '#edacff', true);
+        } else if (splash) {
             oval(c, x, y, size * .72, size * 1.7, i % 2 ? '#faffff' : '#67ebfa', 0, x * .014);
         } else if (blast && i % 3 === 0) {
             star(c, x * 1.18, y + progress * progress * 96, size * .95, gold, true);
@@ -474,7 +476,7 @@ export class SideCast {
         if (target) landing(c, target, t, game.charging ? gold : '#fffdf1');
         for (const e of this.effects) {
             e.age += dt;
-            if (e.type !== 'damage') burst(c, e, steady);
+            if (e.type !== 'damage') burst(c, e, steady, game.inOrbit);
         }
         const tags = [];
         for (const b of alive.reverse()) drawTag(c, b, game.teams[b.team].color, b === aiming, tags, t, left, right);

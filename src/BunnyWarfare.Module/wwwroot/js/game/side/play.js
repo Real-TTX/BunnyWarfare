@@ -238,7 +238,7 @@ export class Classic {
         this.turnInfo = el('small');
         this.timer = el('strong', 'side-clock');
         this.wind = el('div', 'side-wind', [icon('arrow-right'), el('b')]);
-        this.wind.title = 'Windrichtung und Stärke';
+        this.wind.title = this.options.map === 'station' ? 'Windstill · Halbe Schwerkraft' : 'Windrichtung und Stärke';
         const clock = el('div', 'side-turn', [
             this.timer, el('div', 'side-turn-name', [this.turnName, this.turnInfo]), this.wind,
         ]);
@@ -433,9 +433,10 @@ export class Classic {
         } else if (type === 'help') {
             headline('Klassik 2D', 'gamepad');
             const hazard = MAPS.find(m => m.id === this.options.map)?.hazard;
-            const danger = hazard === 'lava' ? 'in die Lava' : hazard === 'street' ? 'auf die Straße' : 'ins Wasser';
+            const danger = hazard === 'lava' ? 'in die Lava' : hazard === 'street' ? 'auf die Straße' : hazard === 'space' ? 'ins All' : 'ins Wasser';
+            const rule = hazard === 'space' ? 'Bei halber Schwerkraft und Windstille fliegen Geschosse weiter und du springst höher.' : 'Krater bleiben bestehen.';
             dialog.append(
-                el('p', null, 'Wer ' + danger + ' fällt, scheidet aus. Krater bleiben bestehen. Das letzte Team gewinnt.'),
+                el('p', null, `Wer ${danger} fällt, scheidet aus. ${rule} Das letzte Team gewinnt.`),
                 el('div', 'side-help', [
                     el('b', null, 'Laufen'), this.controls.touch ? 'Mit den Pfeilen links unten laufen und springen.' : 'A / D oder ← → · W zum Springen',
                     el('b', null, 'Zielen'), this.controls.touch ? 'Tippe auf ein Ziel. Mit den Pfeilen am Winkel justierst du nach.' : 'Ins Bild tippen oder ↑ ↓ drücken. Mit Umschalt fein einstellen.',
@@ -650,7 +651,10 @@ export class Classic {
                 if (!this.steady) this.shake = Math.max(this.shake, e.r / 7);
                 this.sound.boom(e.r / 32);
             }
-            if (e.type === 'splash') this.sound.splash();
+            if (e.type === 'splash') {
+                if (game.inOrbit) this.sound.tone(830, .52, .16, 'triangle', 78);
+                else this.sound.splash();
+            }
             if (e.type === 'turn') {
                 this.pan = null;
                 this.controls.clear();
@@ -685,7 +689,7 @@ export class Classic {
             this.timer.style.setProperty('--team', team.color);
             this.wind.firstChild.style.transform = g.wind < 0 ? 'rotate(180deg)' : 'none';
             this.wind.firstChild.style.visibility = g.wind ? 'visible' : 'hidden';
-            label(this.wind.lastChild, 'Wind ' + Math.abs(g.wind).toFixed(1).replace('.', ','));
+            label(this.wind.lastChild, g.inOrbit ? 'Windstill' : 'Wind ' + Math.abs(g.wind).toFixed(1).replace('.', ','));
         }
         label(this.timer, Math.ceil(g.remaining));
         this.timer.classList.toggle('low', g.remaining < 8);

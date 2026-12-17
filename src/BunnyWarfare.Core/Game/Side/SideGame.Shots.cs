@@ -2,7 +2,7 @@ namespace BunnyWarfare.Game;
 
 public sealed partial class SideGame
 {
-    private const double Gravity = 540;
+    private double Gravity => InOrbit ? 270 : 540;
 
     private sealed class Shot(string kind, double x, double y, double vx, double vy)
     {

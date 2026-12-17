@@ -23,6 +23,12 @@ public sealed class SideMapTests
         "48630cba4d7d37086d8c95aea5ddfecc43bbd8a594d6b608bfdc2e4393b83fae")]
     [InlineData("factory", "378543bc2fb68fd5b2df6e3da0ea80c2d3e64c1fd2af127ca48ad1d6a5b13ba5",
         "a52abf51be9916401512fe81c6e325a6dd200315f7e3d9284b8a69c50f6ec14e")]
+    [InlineData("castle", "ba5c85fb9507a61406fcb38f13106f13356a7767eb05af2ede3dd204d961e6da",
+        "3b24704c132e81c30371c0e8c00f85f3cef70e9777c15deb9e730e3b7e13f2e9")]
+    [InlineData("station", "34e3871c464271a8a4905c6be9090e59000fc1eeb09ec7e92221665c4cea8df5",
+        "ffca244b9ae5188cbbb9df72d7f15f8cb389ec01e9d6e6f2ba1e57deaf62959d")]
+    [InlineData("fleet", "a16556e940ae7e370f3d63296e4bd3fee475ac45836a83b49030ed2da22fc646",
+        "eed7fd6bc57e53cdd29ff25100eeecc510b3d3d621de4a755fed98d2c35639f8")]
     public void FullMaskMatchesBrowserBeforeAndAfterDamage(string map, string intact, string blasted)
     {
         var terrain = new SideTerrain(map);
@@ -40,6 +46,9 @@ public sealed class SideMapTests
     [InlineData("city", 25, 2)]
     [InlineData("mine", 25, 0)]
     [InlineData("factory", 16, 0)]
+    [InlineData("castle", 22, 1)]
+    [InlineData("station", 12, 1)]
+    [InlineData("fleet", 18, 1)]
     public void FourTeamsStartSafelyAndFinishWithTheSameWinnerAsTheBrowser(string map, int turns, int winner)
     {
         var game = new SideGame(map, [true, true, true, true], 2, 45, 31976);

@@ -87,9 +87,9 @@
     .classic-setup .panel-foot .spacer { display: none; }
 }
 @media (max-width: 510px) {
-    .side-maps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-    .side-map canvas { max-height: 10dvh; min-height: 69px; }
-    .side-map b { font-size: clamp(14px, 3.8vw, 17px); }
+    .side-map canvas { height: clamp(67px, 10dvh, 99px); }
+    .side-map b { font-size: clamp(12px, 3.6vw, 16px); line-height: 1.04; padding: 18% 1px 5px; }
+    .side-map .ico { width: 19px; height: 19px; }
 }
 /* Keep navigation and start available while scrolling through maps and teams. */
 @media (max-width: 930px), (max-height: 730px), (pointer: coarse) {
@@ -143,9 +143,23 @@
 }
 @media (min-width: 790px) and (max-height: 620px) {
     .side-maps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .classic-setup .side-map canvas { max-height: clamp(68px, 23dvh, 117px); }
-    .side-map b { font-size: 16px; }
+    .classic-setup .side-map canvas { max-height: clamp(55px, 16dvh, 106px); }
+    .side-map b { font-size: clamp(13px, 1.75vw, 16px); }
     .side-map .ico { width: 23px; height: 23px; padding: 2px; top: 4px; right: 4px; }
+}
+
+/* A three-by-three contact sheet leaves the team controls next to the maps. */
+@media (min-width: 781px) and (min-height: 621px) {
+    .classic-setup { width: min(1120px, 100%); }
+    .side-setup-body { display: grid; grid-template-columns: minmax(0, 1.88fr) minmax(300px, 1fr); gap: clamp(12px, 2vw, 26px); }
+    .side-maps { gap: clamp(8px, 1vw, 14px); }
+    .side-map { border-radius: 14px; }
+    .side-map canvas { min-height: 100px; }
+    .side-map b { font-size: clamp(15px, 1.75vw, 20px); }
+    .side-map .ico { width: 25px; height: 25px; padding: 3px; top: 4px; right: 4px; }
+    .side-settings { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
+    .side-option > b { font-size: 17px; }
+    .side-option .seg button { padding: 4px; }
 }
 
 /* The small overview tracks the cropped part of a zoomed-in map. */
