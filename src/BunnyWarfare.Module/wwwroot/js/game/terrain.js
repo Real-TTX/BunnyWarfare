@@ -2,7 +2,7 @@
 // and the "skirt" around the map that carries the island on into the sea floor and the horizon (so the map has no visible edge).
 // HeightAt and Crater are the same formulas as Game/Terrain.cs, so the browser digs exactly what the server dug.
 import * as THREE from 'three';
-import { GLSL_NOISE, fbm2, noise2, seeded } from './world/util.js';
+import { GLSL_NOISE, fbm2, noise2 } from './world/util.js';
 
 export const CELL = 0.5;
 export const BEDROCK = -6;
@@ -82,32 +82,32 @@ export class TerrainData {
 /** The colours of the ground of each theme (the shader mixes them with noise by height, slope and water). */
 const PALETTES = {
     Meadow: {
-        grassA: '#5fa83a', grassB: '#86bf45', grassDry: '#a9b84e', dirt: '#7a5634', sand: '#e6d29a', wetSand: '#b39a63', seabed: '#c2ad78',
-        rock: '#8f877a', rockDark: '#5a534b', snow: '#f4f8fb', scorch: '#2b1d14', soil: '#5c3b22',
+        grassA: '#50aa57', grassB: '#a7d54b', grassDry: '#c9d856', dirt: '#c58a51', sand: '#ffda91', wetSand: '#d59b60', seabed: '#b5c997',
+        rock: '#bd8d66', rockDark: '#735061', snow: '#f4f8fb', scorch: '#2b1d14', soil: '#9e5534',
     },
     Snow: {
-        grassA: '#eef4f9', grassB: '#dde8f1', grassDry: '#c9d6e2', dirt: '#8a8f95', sand: '#c9d0d6', wetSand: '#8d98a2', seabed: '#6f7f8c',
-        rock: '#74808d', rockDark: '#444d58', snow: '#ffffff', scorch: '#2a2a2e', soil: '#5a4a3e',
+        grassA: '#edfaff', grassB: '#c0d8ff', grassDry: '#a1d9f1', dirt: '#8a8f95', sand: '#aff1ff', wetSand: '#86c0ee', seabed: '#479bcd',
+        rock: '#8daccb', rockDark: '#44527c', snow: '#ffffff', scorch: '#2a2a2e', soil: '#716480',
     },
     Desert: {
         grassA: '#e8c27c', grassB: '#f0cf8e', grassDry: '#d9a965', dirt: '#b77d45', sand: '#f3dca4', wetSand: '#c09a5f', seabed: '#d9c28c',
         rock: '#bf7243', rockDark: '#86462a', snow: '#fff3dc', scorch: '#3a2414', soil: '#9a5e34',
     },
     Moon: {
-        grassA: '#9c9ca4', grassB: '#b4b4ba', grassDry: '#86868e', dirt: '#6a6a72', sand: '#8e8e96', wetSand: '#5d5d66', seabed: '#3b3b44',
-        rock: '#71727b', rockDark: '#45464e', snow: '#d6d6dc', scorch: '#1c1c22', soil: '#55555e',
+        grassA: '#9a9fc1', grassB: '#b6bedd', grassDry: '#817eac', dirt: '#68668a', sand: '#8e8e96', wetSand: '#5d5d66', seabed: '#3b3b44',
+        rock: '#7476aa', rockDark: '#45416c', snow: '#d6d6dc', scorch: '#1c1c22', soil: '#55555e',
     },
     Autumn: {
-        grassA: '#8a9a3a', grassB: '#b8a43e', grassDry: '#c88a3a', dirt: '#6a4628', sand: '#e2cc94', wetSand: '#a8905e', seabed: '#b8a272',
-        rock: '#8f857a', rockDark: '#564c44', snow: '#f4ede0', scorch: '#2b1d14', soil: '#4f3420',
+        grassA: '#95a444', grassB: '#e0b544', grassDry: '#e89142', dirt: '#bf773d', sand: '#f5cb92', wetSand: '#c99763', seabed: '#b8a272',
+        rock: '#b28361', rockDark: '#734958', snow: '#f4ede0', scorch: '#2b1d14', soil: '#7b432d',
     },
     Volcano: {
-        grassA: '#5e5458', grassB: '#73676a', grassDry: '#86706a', dirt: '#3e3438', sand: '#4a4248', wetSand: '#2a2428', seabed: '#120e10',
-        rock: '#615a66', rockDark: '#2e2a34', snow: '#9a9098', scorch: '#0e0a0a', soil: '#4a2a1c',
+        grassA: '#555070', grassB: '#776785', grassDry: '#8a6880', dirt: '#3e3438', sand: '#4a4248', wetSand: '#2a2428', seabed: '#120e10',
+        rock: '#716181', rockDark: '#413658', snow: '#9a9098', scorch: '#0e0a0a', soil: '#4a2a1c',
     },
     Jungle: {
-        grassA: '#3f8a2c', grassB: '#5aa83a', grassDry: '#7a9a3a', dirt: '#6a4a2a', sand: '#e8d6a0', wetSand: '#a89a66', seabed: '#9aa078',
-        rock: '#7d8a72', rockDark: '#424c3a', snow: '#eef4e6', scorch: '#22180e', soil: '#4a301c',
+        grassA: '#289759', grassB: '#83c638', grassDry: '#b2bd42', dirt: '#966335', sand: '#ffdb91', wetSand: '#c5965d', seabed: '#9aa078',
+        rock: '#8d9784', rockDark: '#395565', snow: '#eef4e6', scorch: '#22180e', soil: '#6a4930',
     },
 };
 
@@ -138,11 +138,11 @@ export function createGroundMaterial(theme, waterLevel, top) {
     material.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute vec2 bwInfo;\nvarying vec3 vBwWorld;\nvarying vec3 vBwNormal;\nvarying vec2 vBwInfo;')
+            .replace('#include <common>', '#include <common>\nattribute vec2 bwInfo;\nattribute float bwContact;\nvarying vec3 vBwWorld;\nvarying vec3 vBwNormal;\nvarying vec2 vBwInfo;')
             .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
                 vBwWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
                 vBwNormal = normalize(mat3(modelMatrix) * objectNormal);
-                vBwInfo = bwInfo;`);
+                vBwInfo = vec2(bwInfo.x * (1.0 - bwContact), bwInfo.y);`);
         const colorUniforms = Object.keys(p).map(k => `uniform vec3 c_${k};`).join('\n');
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', `#include <common>
@@ -160,6 +160,15 @@ export function createGroundMaterial(theme, waterLevel, top) {
                 float bwFade(float freq) { return clamp(1.6 - bwPix * freq * 2.2, 0.0, 1.0); }
                 vec3 bwGround(vec3 wp, vec3 n, vec2 info, out float bump) {
                     float a = wp.y - uWater;                       // height above the water
+                    // The surrounding sea floor fills most of the picture in an overview.
+                    // Its fine ground patterns are hidden by deep water (or the lunar haze).
+                    bwGlow = 0.0;
+                    bump = 0.0;
+                #if BW_THEME == 3
+                    if (a < -18.0) return c_rockDark * 0.12;
+                #else
+                    if (a < -2.5) return c_seabed * 0.72;
+                #endif
                     float slope = 1.0 - clamp(n.y, 0.0, 1.0);      // 0 flat, ~0.3 = 45 degrees
                     float big = bwFbm(wp.xz * 0.045);
                     float mid = bwFbm(wp.xz * 0.21 + 3.1);
@@ -167,14 +176,14 @@ export function createGroundMaterial(theme, waterLevel, top) {
                     float fD = bwFade(6.0), fF = bwFade(26.0);
                     bump = (fine * 0.6 + bwNoise(wp.xz * 7.3) * 0.4) * fD;
                     vec3 c;
-                    bwGlow = 0.0;
                 #if BW_THEME == 0 || BW_THEME == 4 || BW_THEME == 6
                     // meadow (and autumn, jungle in their colours): two greens in big patches, dry spots, clumps of grass with blades, tiny flowers, trodden paths with pebbles
-                    c = mix(c_grassA, c_grassB, smoothstep(0.35, 0.7, big));
+                    float meadow = big * 0.57 + mid * 0.28 + 0.15 * clamp(a / (uTop - uWater), 0.0, 1.0);
+                    c = mix(c_grassA, c_grassB, smoothstep(0.28, 0.68, meadow));
                     c = mix(c, c_grassDry, smoothstep(0.62, 0.8, mid) * 0.55);
                     vec3 tuft = bwVoronoi(wp.xz * 3.2);
-                    float clump = smoothstep(0.78, 0.05, tuft.x);
-                    c *= mix(1.0, 0.76 + 0.32 * clump + 0.14 * (tuft.z - 0.5), fD);
+                    float clump = 1.0 - smoothstep(0.05, 0.78, tuft.x);
+                    c *= mix(1.0, 0.89 + 0.17 * clump + 0.08 * (tuft.z - 0.5), fD);
                     float blades = bwNoise(vec2(wp.x * 26.0 + wp.z * 9.0, wp.z * 7.0 - wp.x * 3.0)) * 0.55 + bwNoise(vec2(wp.z * 31.0 - wp.x * 8.0, wp.x * 6.0)) * 0.45;
                     c *= mix(1.0, 0.84 + 0.3 * blades, fF);
                     bump += (clump * 0.9 + blades * 0.5 * fF) * fD;
@@ -182,12 +191,12 @@ export function createGroundMaterial(theme, waterLevel, top) {
                     float petals = smoothstep(0.075, 0.04, fl.x) * step(0.7, fl.z) * bwFade(16.0);
                     vec3 petal = fl.z > 0.92 ? vec3(1.0, 0.85, 0.22) : fl.z > 0.82 ? vec3(1.0, 1.0, 0.97) : vec3(0.97, 0.5, 0.68);
                     c = mix(c, petal, petals);
-                    float path = smoothstep(0.035, 0.0, abs(bwFbm(wp.xz * 0.06 + 11.0) - 0.5)) * (1.0 - smoothstep(0.3, 0.5, slope));
+                    float path = (1.0 - smoothstep(0.009, 0.032, abs(bwFbm(wp.xz * 0.06 + 11.0) - 0.5))) * (1.0 - smoothstep(0.1, 0.28, slope));
                     vec3 peb = bwVoronoi(wp.xz * 6.0 + 2.0);
                     vec3 earth = c_dirt * (0.82 + 0.3 * fine);
-                    float pebble = smoothstep(0.34, 0.24, peb.x) * step(0.35, peb.z) * fD;
-                    earth = mix(earth, mix(c_rock, c_snow, 0.3) * (0.75 + 0.4 * peb.z), pebble);
-                    c = mix(c, earth, path * 0.85);
+                    float pebble = (1.0 - smoothstep(0.14, 0.24, peb.x)) * step(0.6, peb.z) * fD;
+                    earth = mix(earth, mix(c_rock, c_sand, 0.7) * (0.75 + 0.4 * peb.z), pebble);
+                    c = mix(c, earth, path * 0.72);
                     bump += path * pebble * 1.4;
                 #if BW_THEME == 4
                     // autumn: fallen leaves everywhere, in reds, oranges and yellows
@@ -253,12 +262,12 @@ export function createGroundMaterial(theme, waterLevel, top) {
                     c = mix(c, c_dirt, smoothstep(0.6, 0.8, mid) * 0.6);
                     vec2 cell = floor(wp.xz * 0.35);
                     vec2 f = fract(wp.xz * 0.35) - 0.5;
-                    float r = 0.15 + 0.25 * bwHash(cell + 7.0);
+                    float r = 0.13 + 0.18 * bwHash(cell + 7.0);
                     float d = length(f + (vec2(bwHash(cell), bwHash(cell + 3.0)) - 0.5) * 0.4);
-                    float rim = smoothstep(r + 0.06, r, d) * smoothstep(r - 0.08, r, d);
-                    float hole = smoothstep(r, r - 0.08, d);
-                    float used = step(0.55, bwHash(cell + 11.0));
-                    c = mix(c, c_snow, rim * used * 0.45);
+                    float rim = (1.0 - smoothstep(r, r + 0.042, d)) * smoothstep(r - 0.05, r, d);
+                    float hole = 1.0 - smoothstep(r - 0.08, r, d);
+                    float used = step(0.6, bwHash(cell + 11.0)) * (1.0 - smoothstep(0.15, 0.3, slope));
+                    c = mix(c, c_snow, rim * used * 0.26);
                     c = mix(c, c_rockDark, hole * used * 0.35);
                     bump += (rim - hole) * used * 1.5;
                     vec3 small = bwVoronoi(wp.xz * 1.2 + 4.0);
@@ -274,9 +283,11 @@ export function createGroundMaterial(theme, waterLevel, top) {
                     c *= (0.9 + fine * 0.15) * mix(1.0, 0.88 + 0.24 * bwNoise(wp.xz * 28.0), fF);
                 #endif
                     // rock where it is steep: blocks with cracks and strata (projected onto the walls, not stretched down from above)
-                    float side = abs(n.x) / (abs(n.x) + abs(n.z) + 1e-4);
+                    // A wall facing X uses its Z coordinate, and vice versa.
+                    float side = abs(n.z) / (abs(n.x) + abs(n.z) + 1e-4);
                     float wall = mix(bwFbm(vec2(wp.z, wp.y * 1.6) * 0.45), bwFbm(vec2(wp.x, wp.y * 1.6) * 0.45), side);
-                    float rocky = smoothstep(0.22, 0.42, slope + (wall - 0.5) * 0.2);
+                    float cliff = slope + (wall - 0.5) * 0.22 + (fine - 0.5) * 0.062;
+                    float rocky = smoothstep(0.24, 0.32, cliff);
                     if (rocky > 0.001) {
                         vec3 va = bwVoronoi(vec2(wp.z, wp.y * 1.8) * 0.85);
                         vec3 vb = bwVoronoi(vec2(wp.x, wp.y * 1.8) * 0.85 + 4.0);
@@ -284,28 +295,29 @@ export function createGroundMaterial(theme, waterLevel, top) {
                         vec3 vr = mix(va, vb, pick);
                         float wallFine = mix(bwNoise(vec2(wp.z, wp.y) * 3.1), bwNoise(vec2(wp.x, wp.y) * 3.1), side);
                         float grain = mix(bwNoise(vec2(wp.z, wp.y) * 13.0), bwNoise(vec2(wp.x, wp.y) * 13.0), side);
-                        float strata = sin(wp.y * 4.0 + wall * 5.0) * 0.5 + 0.5;
-                        float crack = smoothstep(0.13, 0.02, vr.y - vr.x);
-                        float face = smoothstep(0.65, 0.0, vr.x);
-                        vec3 rock = mix(c_rockDark, c_rock, 0.22 + vr.z * 0.45 + strata * 0.18 + wallFine * 0.2);
-                        rock *= (1.0 - crack * 0.5 * fD) * (0.88 + 0.22 * face) * mix(1.0, 0.9 + 0.2 * grain, bwFade(13.0));
+                        float strata = smoothstep(0.35, 0.55, sin(wp.y * 3.2 + wall * 5.0) * 0.5 + 0.5);
+                        float crack = 1.0 - smoothstep(0.02, 0.13, vr.y - vr.x);
+                        float face = 1.0 - smoothstep(0.0, 0.65, vr.x);
+                        float ledge = smoothstep(0.0, 0.75, n.y);
+                        vec3 rock = mix(c_rockDark, c_rock, 0.13 + vr.z * 0.22 + strata * 0.28 + wallFine * 0.13 + ledge * 0.24);
+                        rock *= (1.0 - crack * 0.22 * fD) * (0.94 + 0.14 * face) * mix(1.0, 0.93 + 0.14 * grain, bwFade(13.0));
                     #if BW_THEME == 0 || BW_THEME == 6
                         // moss on the ledges
-                        float moss = smoothstep(0.55, 0.8, n.y + (wallFine - 0.5) * 0.5) * smoothstep(0.35, 0.6, bwNoise(wp.xz * 1.3 + wp.y));
-                        rock = mix(rock, mix(c_grassA, c_grassDry, wallFine) * 0.8, moss * 0.85);
+                        float moss = smoothstep(0.47, 0.72, n.y + (wallFine - 0.5) * 0.36) * smoothstep(0.36, 0.52, bwNoise(wp.xz * 1.3 + wp.y));
+                        rock = mix(rock, mix(c_grassA, c_grassDry, wallFine) * 0.7, moss);
                     #elif BW_THEME == 2
                         // pale bands in the red rock
                         rock = mix(rock, c_sand * 0.95, smoothstep(0.82, 0.95, strata) * 0.5);
                     #endif
                         c = mix(c, rock, rocky);
-                        bump = mix(bump, strata * 0.5 + wallFine * 0.8 + face * 1.2 * fD - crack * 1.4 * fD, rocky);
+                        bump = mix(bump, strata * 0.4 + wallFine * 0.65 + face * 1.2 * fD - crack * 0.72 * fD, rocky);
                     }
                 #if BW_THEME == 1
                     // snow stays on everything that is not too steep
-                    c = mix(c, c_snow, smoothstep(0.45, 0.3, slope) * smoothstep(0.1, 0.4, a) * 0.85);
+                    c = mix(c, c_snow, (1.0 - smoothstep(0.3, 0.45, slope)) * smoothstep(0.1, 0.4, a) * 0.48);
                 #endif
                     // beach, wet sand at the waterline, the sea floor below
-                    float beach = smoothstep(0.55 + mid * 0.3, 0.2, a);
+                    float beach = 1.0 - smoothstep(0.32, 0.52 + mid * 0.36, a);
                 #if BW_THEME == 3
                     beach *= 0.0;
                 #endif
@@ -335,7 +347,7 @@ export function createGroundMaterial(theme, waterLevel, top) {
                         bump = mix(bump, lumpy * 1.6, dug);
                     }
                     // hollows darker, ridges a little brighter
-                    c *= info.x;
+                    c *= vec3(info.x * info.x, info.x, 0.48 + 0.52 * info.x);
                     return c;
                 }`)
             .replace('#include <color_fragment>', `#include <color_fragment>
@@ -345,6 +357,10 @@ export function createGroundMaterial(theme, waterLevel, top) {
                 diffuseColor.rgb *= bwGround(vBwWorld, bwN, vBwInfo, bwBump);`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
                 totalEmissiveRadiance += vec3(1.6, 0.45, 0.06) * bwGlow;`)
+            .replace('#include <fog_fragment>', `#include <fog_fragment>
+                #if BW_THEME == 3 && defined(USE_FOG)
+                    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(4.0, 17.0, uWater - vBwWorld.y));
+                #endif`)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                 {
                     // a fine bump from the patterns (like a bump map, from the screen derivatives)
@@ -352,11 +368,11 @@ export function createGroundMaterial(theme, waterLevel, top) {
                     float bx = dFdx(bwBump), by = dFdy(bwBump);
                     vec3 r1 = cross(dpdy, normal), r2 = cross(normal, dpdx);
                     float det = dot(dpdx, r1);
-                    vec3 grad = sign(det) * (bx * r1 + by * r2) * 0.045;
+                    vec3 grad = sign(det) * (bx * r1 + by * r2) * 0.021;
                     normal = normalize(abs(det) * normal - grad);
                 }`);
     };
-    material.customProgramCacheKey = () => `bw-ground3-${theme}`;
+    material.customProgramCacheKey = () => `bw-ground4-${theme}`;
     return material;
 }
 
@@ -432,6 +448,9 @@ export class TerrainMesh {
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geometry.setAttribute('bwInfo', new THREE.BufferAttribute(new Float32Array(s * s * 2), 2));
+        geometry.setAttribute('bwContact', new THREE.BufferAttribute(new Uint8Array(s * s), 1, true).setUsage(THREE.DynamicDrawUsage));
+        this.propShade = new Uint8Array(s * s);
+        this.footprints = new Map();
         geometry.setIndex(new THREE.BufferAttribute(indices, 1));
         geometry.computeVertexNormals();
         geometry.computeBoundingSphere();
@@ -443,6 +462,57 @@ export class TerrainMesh {
         this.mesh.receiveShadow = true;
         this.mesh.castShadow = true;
         this.mesh.name = 'terrain';
+    }
+
+    // Soft contact darkening directly on the height grid. It bends with the terrain, costs no
+    // extra draw calls and fills in the small gaps between the sun shadow and a prop's base.
+    shade(field, x, z, radius, strength) {
+        const s = this.data.size;
+        const maxX = Math.min(s - 1, Math.floor((x + radius) / CELL));
+        const maxZ = Math.min(s - 1, Math.floor((z + radius) / CELL));
+        for (let iz = Math.max(0, Math.ceil((z - radius) / CELL)); iz <= maxZ; iz++) {
+            for (let ix = Math.max(0, Math.ceil((x - radius) / CELL)); ix <= maxX; ix++) {
+                const falloff = 1 - ((ix * CELL - x) ** 2 + (iz * CELL - z) ** 2) / (radius * radius);
+                const i = iz * s + ix;
+                if (falloff > 0) field[i] = Math.max(field[i], strength * falloff * falloff);
+            }
+        }
+    }
+
+    shadeProps(layers) {
+        this.propShade.fill(0);
+        for (const layer of layers) {
+            if (layer.water || !layer.mesh.castShadow) continue;
+            for (const prop of layer.items) {
+                if (prop.gone || !(prop.r >= 0.25)) continue;
+                this.shade(this.propShade, prop.x, prop.z, 0.35 + prop.r * prop.s * 1.45, 122);
+            }
+        }
+        this.shadeChanged = true;
+    }
+
+    shadeBunnies(bunnies) {
+        let changed = this.shadeChanged;
+        for (const b of bunnies.values()) {
+            if (!b.alive) {
+                if (this.footprints.delete(b)) changed = true;
+                continue;
+            }
+            const last = this.footprints.get(b);
+            if (last && last.distanceToSquared(b.position) < 0.0001) continue;
+            if (last) last.copy(b.position);
+            else this.footprints.set(b, b.position.clone());
+            changed = true;
+        }
+        if (!changed) return;
+        const contact = this.geometry.attributes.bwContact;
+        contact.array.set(this.propShade);
+        for (const { x, y, z } of this.footprints.values()) {
+            const fade = THREE.MathUtils.smoothstep(y - this.data.heightAt(x, z), 0.15, 1.7);
+            if (fade < 1) this.shade(contact.array, x, z, 0.86, 167 * (1 - fade));
+        }
+        contact.needsUpdate = true;
+        this.shadeChanged = false;
     }
 
     /** Darkens the ground where it was dug (the deeper, the darker), with a ragged burnt edge. */
@@ -531,16 +601,15 @@ export class TerrainMesh {
     }
 }
 
-// ---------------------------------------------------------------- the skirt: sea floor, coast and islets around the map
+// ---------------------------------------------------------------- the skirt: coast and sea floor around the map
 
 /**
  * A large ground mesh around the map: it starts exactly at the border heights of the map (no crack), sinks to a rolling sea floor
- * (sand dunes, rock ridges) and rises again into a few islets and cliffs on the horizon. The inner square of the map is left out.
+ * (sand dunes, rock ridges). The inner square of the map is left out. Distant islands have their own mesh in horizon.js.
  */
 export class SkirtMesh {
-    constructor(data, theme, material, seed) {
+    constructor(data, theme, material) {
         const W = data.width, s = data.size;
-        const random = seeded(seed);
         const reach = Math.max(140, W * 4.2);
         // the grid lines: the map lines (0.5 m) inside, then growing steps outwards
         const lines = [];
@@ -562,28 +631,6 @@ export class SkirtMesh {
         const xs = before.concat(lines);
         const n = xs.length;
         const floor = theme === 'Moon' ? data.waterLevel - 38 : data.waterLevel - 5.5;
-        const center = W / 2;
-
-        // islets on the horizon: a few round hills with steep flanks
-        this.islets = [];
-        if (theme !== 'Moon') {
-            const count = 4 + Math.floor(random() * 3);
-            for (let i = 0; i < count; i++) {
-                const angle = (i / count) * Math.PI * 2 + random() * 0.8;
-                const dist = W * (1.5 + random() * 1.4) + 25;
-                this.islets.push({
-                    x: center + Math.cos(angle) * dist, z: center + Math.sin(angle) * dist,
-                    r: 5 + random() * (6 + W * 0.08), h: 1.5 + random() * 4 + (i === 0 ? 3 : 0),
-                });
-            }
-        } else {
-            // the moon: far ridges of the crater rim
-            for (let i = 0; i < 7; i++) {
-                const angle = (i / 7) * Math.PI * 2 + random() * 0.5;
-                const dist = W * (1.5 + random() * 1.3) + 25;
-                this.islets.push({ x: center + Math.cos(angle) * dist, z: center + Math.sin(angle) * dist, r: 16 + random() * 26, h: -24 + random() * 14 });
-            }
-        }
 
         const vis = h => visualHeight(h, data.waterLevel, theme);
         const borderHeight = (bx, bz) => vis(data.heightAt(Math.min(W, Math.max(0, bx)), Math.min(W, Math.max(0, bz))));
@@ -595,15 +642,7 @@ export class SkirtMesh {
             const out = Math.hypot(dx, dz);
             const edge = borderHeight(px, pz);
             const k = THREE.MathUtils.smoothstep(out, 0, theme === 'Moon' ? 10 : 22);
-            let ground = floor + (fbm2(px * 0.03, pz * 0.03) - 0.5) * 3 + (noise2(px * 0.15, pz * 0.15) - 0.5) * 0.6;
-            for (const isle of this.islets) {
-                const d = Math.hypot(px - isle.x, pz - isle.z) / isle.r;
-                if (d < 1.6) {
-                    const shape = Math.pow(Math.max(0, 1 - d * d / 2.56), 1.3);
-                    const lumps = 0.75 + 0.5 * fbm2(px * 0.12 + isle.x, pz * 0.12);
-                    ground = Math.max(ground, floor + (data.waterLevel - floor + isle.h * lumps) * Math.min(1, shape * 1.25));
-                }
-            }
+            const ground = floor + (fbm2(px * 0.03, pz * 0.03) - 0.5) * 3 + (noise2(px * 0.15, pz * 0.15) - 0.5) * 0.6;
             return edge * (1 - k) + ground * k;
         };
 
@@ -632,6 +671,7 @@ export class SkirtMesh {
         const info = new Float32Array(n * n * 2);
         for (let i = 0; i < n * n; i++) info[i * 2] = 1;
         geometry.setAttribute('bwInfo', new THREE.BufferAttribute(info, 2));
+        geometry.setAttribute('bwContact', new THREE.BufferAttribute(new Uint8Array(n * n), 1, true));
         geometry.setIndex(indices);
         geometry.computeVertexNormals();
         geometry.computeBoundingSphere();

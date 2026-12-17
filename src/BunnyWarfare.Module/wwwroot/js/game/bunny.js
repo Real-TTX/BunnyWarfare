@@ -38,12 +38,12 @@ import { activeParticles } from './effects.js';
 
 // ---------------------------------------------------------------- looks
 
-const C = { nose: '#ff6f8e', teeth: '#ffffff', whisker: '#3b302a', blush: '#ff8fa6', pad: '#f6a7b5', pack: '#7b6a3c', packDark: '#544826', strap: '#3e4826' };
+const C = { nose: '#e94c6d', teeth: '#ffffff', whisker: '#563a39', blush: '#ffa08f', pad: '#f6a7b5', pack: '#ae633a', packDark: '#66332a', strap: '#5e372a' };
 
 // the face in head space (origin at the centre of the head, the face looks along +z)
 const HEAD_R = 0.33;
-const EYE_X = 0.112, EYE_Y = 0.035, EYE_Z = 0.272;
-const BROW_Y = 0.168;
+const EYE_X = 0.112, EYE_Y = 0.035, EYE_Z = 0.277;
+const BROW_Y = 0.159;
 
 const geometryCache = new Map();
 function cached(key, make) {
@@ -51,255 +51,352 @@ function cached(key, make) {
     return geometryCache.get(key);
 }
 
+// Make a soft rectangular shape with a real curved edge, also on the silhouette.
+function cushion(w, h, depth, bevel) {
+    const g = new THREE.BoxGeometry(w, h, depth, 3, 3, 3);
+    const p = g.attributes.position, n = g.attributes.normal;
+    const limit = new THREE.Vector3(w, h, depth).multiplyScalar(0.5).subScalar(bevel);
+    const low = limit.clone().negate();
+    const v = new THREE.Vector3(), center = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        center.copy(v).clamp(low, limit);
+        v.sub(center).normalize();
+        n.setXYZ(i, v.x, v.y, v.z);
+        center.addScaledVector(v, bevel);
+        p.setXYZ(i, center.x, center.y, center.z);
+    }
+    return g;
+}
+
 /** Body: a round little body with a belly, haunches, big floppy feet with pink beans, the cotton tail and a backpack with a carrot. Origin at the feet. */
 function bodyGeometry(f) {
     return cached(`body-${f.key}`, () => {
         const parts = [];
-        const r = 0.27;
-        const body = fluffySphere(r, 0.08, 1.7, 24, 18);
-        body.scale(1.04, 1.02, 0.96);
-        paint(body, (x, y, z) => (z > r * 0.28 && y < r * 0.5 && Math.abs(x) < r * 0.72 ? f.belly : y < -r * 0.6 ? f.shade : f.fur));
-        body.translate(0, 0.35, 0);
-        parts.push(body);
+        // A pear silhouette and a raised, continuous bib. On patterned furs the bib stays unprinted.
+        const body = fluffySphere(0.27, 0.04, 1.7, 18, 12);
+        const pos = body.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+            const k = 1 - pos.getY(i) * 0.65;
+            pos.setX(i, pos.getX(i) * k);
+            pos.setZ(i, pos.getZ(i) * k);
+        }
+        body.computeVertexNormals();
+        paint(body, (_, y) => y < -0.15 || y > 0.14 ? f.shade : f.fur);
+        body.translate(0, 0.33, 0);
+        const bib = sphere(0.19, 14, 9);
+        bib.scale(1, 1.13, 0.55);
+        bib.rotateX(-0.2);
+        bib.translate(0, 0.31, 0.18);
+        paint(bib, f.belly);
+        parts.push(body, bib);
         for (const s of [-1, 1]) {
-            const haunch = fluffySphere(0.15, 0.09, 4 + s, 14, 10);
-            haunch.scale(0.9, 1, 1.15);
-            haunch.translate(s * 0.17, 0.19, -0.05);
-            paint(haunch, (x, y) => (y < 0.1 ? f.shade : f.fur));
+            const haunch = fluffySphere(0.15, 0.05, 4 + s, 12, 8);
+            haunch.scale(0.94, 1.12, 1.14);
+            haunch.translate(s * 0.173, 0.19, -0.05);
+            paint(haunch, (_, y) => y < 0.1 ? f.shade : f.fur);
             parts.push(haunch);
-            // big cartoon feet
-            const foot = sphere(0.12, 14, 10);
-            foot.scale(0.95, 0.5, 2.1);
-            foot.translate(s * 0.15, 0.06, 0.13);
-            paint(foot, (x, y, z) => (z > 0.3 ? f.belly : y < 0.035 ? f.shade : f.fur));
+            // The feet rest flat, with the beans nestled into the sole.
+            const foot = sphere(0.13, 14, 8);
+            foot.scale(1, 0.68, 1.85);
+            foot.translate(s * 0.16, 0.086, 0.115);
+            paint(foot, (_, y, z) => z > 0.28 ? f.belly : y < 0.035 ? f.shade : f.fur);
             parts.push(foot);
             for (let t = -1; t <= 1; t++) {
-                const toe = sphere(0.04, 8, 6);
-                toe.scale(1, 0.8, 1);
-                toe.translate(s * 0.15 + t * 0.045, 0.075, 0.355);
-                paint(toe, f.belly);
-                parts.push(toe);
-                // the beans under the toes (they show when the bunny tumbles)
+                const x = s * 0.16 + t * 0.057;
+                const z = 0.333 - Math.abs(t) * 0.017;
+                const toe = sphere(0.047, 8, 6);
+                toe.scale(1, 1, 1.15);
+                toe.translate(x, 0.078, z);
                 const bean = sphere(0.022, 6, 4);
-                bean.scale(1, 0.4, 1);
-                bean.translate(s * 0.15 + t * 0.045, 0.012, 0.33);
-                paint(bean, C.pad);
-                parts.push(bean);
+                bean.scale(1, 0.5, 1);
+                bean.translate(x, 0.033, z);
+                parts.push(paint(toe, f.belly), paint(bean, C.pad));
             }
-            const pad = sphere(0.06, 8, 6);
-            pad.scale(1, 0.3, 1.3);
-            pad.translate(s * 0.15, 0.008, 0.18);
-            paint(pad, C.pad);
-            parts.push(pad);
+            const pad = sphere(0.06, 7, 5);
+            pad.scale(1.05, 0.3, 1.3);
+            pad.translate(s * 0.16, 0.012, 0.18);
+            parts.push(paint(pad, C.pad));
         }
-        // the cotton tail: a cluster of puffs
-        for (const [x, y, z, rr] of [[0, 0.3, -0.3, 0.09], [0.05, 0.34, -0.28, 0.065], [-0.05, 0.33, -0.29, 0.07], [0, 0.25, -0.28, 0.06], [0.02, 0.37, -0.25, 0.05]]) {
-            const puff = fluffySphere(rr, 0.14, x * 40, 10, 8);
+        // Cotton tail below the satchel.
+        for (const [x, y, z, rr] of [[0, 0.208, -0.294, 0.1], [0.058, 0.23, -0.271, 0.066], [-0.06, 0.217, -0.284, 0.07], [0, 0.151, -0.276, 0.068]]) {
+            const puff = fluffySphere(rr, 0.14, x * 40, 9, 6);
             puff.translate(x, y, z);
-            paint(puff, f.belly);
-            parts.push(puff);
+            parts.push(paint(puff, f.belly));
         }
-        // the backpack with a carrot
-        const pack = new THREE.BoxGeometry(0.2, 0.18, 0.1, 2, 2, 1);
-        pack.translate(0, 0.42, -0.27);
-        paint(pack, (x, y) => (y > 0.5 ? C.packDark : C.pack));
-        const flap = new THREE.BoxGeometry(0.21, 0.05, 0.11);
-        flap.translate(0, 0.51, -0.27);
-        paint(flap, C.packDark);
-        const carrot = new THREE.ConeGeometry(0.03, 0.2, 7);
-        carrot.rotateX(Math.PI);
-        carrot.rotateZ(0.35);
-        carrot.translate(0.06, 0.56, -0.28);
-        paint(carrot, '#f07a1a');
-        const top = new THREE.ConeGeometry(0.03, 0.08, 4);
-        top.rotateZ(0.35);
-        top.translate(0.095, 0.69, -0.28);
-        paint(top, '#4f9e2f');
-        parts.push(pack, flap, carrot, top);
+        // The player sees this side most often. Rolled leather, flap, brass snap and a carrot peeking out.
+        const pack = cushion(0.29, 0.21, 0.145, 0.045);
+        pack.translate(0, 0.415, -0.262);
+        const flap = cushion(0.304, 0.096, 0.16, 0.03);
+        flap.translate(0, 0.475, -0.266);
+        const tab = cushion(0.062, 0.094, 0.029, 0.012);
+        tab.translate(0, 0.416, -0.343);
+        const snap = sphere(0.022, 8, 6);
+        snap.scale(1, 1, 0.52);
+        snap.translate(0, 0.405, -0.36);
+        parts.push(paint(pack, C.pack), paint(flap, '#d58c4c'), paint(tab, C.packDark), paint(snap, '#ffcd47'));
+        const carrot = new THREE.CylinderGeometry(0.044, 0.012, 0.17, 10);
+        carrot.rotateZ(-0.55);
+        carrot.translate(0.141, 0.5, -0.267);
+        parts.push(paint(carrot, '#ff7a0d'));
+        for (let i = 0; i < 3; i++) {
+            const leaf = sphere(0.023, 7, 5);
+            leaf.scale(1, 2.4, 0.6);
+            leaf.translate(0, 0.045, 0);
+            leaf.rotateZ(-0.06 - i * 0.58);
+            leaf.translate(0.184, 0.572, -0.267);
+            parts.push(paint(leaf, i === 1 ? '#9acf39' : '#58a337'));
+        }
         for (const s of [-1, 1]) {
-            const strap = new THREE.TorusGeometry(0.17, 0.013, 4, 12, Math.PI * 0.9);
+            const strap = new THREE.TorusGeometry(0.218, 0.021, 5, 14, Math.PI);
             strap.rotateY(Math.PI / 2);
-            strap.rotateX(-0.25);
-            strap.translate(s * 0.115, 0.42, -0.08);
-            paint(strap, C.strap);
-            parts.push(strap);
+            strap.rotateX(-0.32);
+            strap.translate(s * 0.154, 0.366, -0.033);
+            parts.push(paint(strap, C.strap));
         }
         return merge(parts);
     });
 }
 
-/** Head (origin at its centre): a big fluffy head, puffy cheeks, the muzzle, two huge buck teeth, whiskers, blush and the chin strap. */
+/** Puffy cheeks, a double muzzle, fine whiskers and two incisors tucked into the smile. */
 function headGeometry(f) {
     return cached(`head-${f.key}`, () => {
         const parts = [];
-        const head = fluffySphere(HEAD_R, 0.045, 2.3, 26, 18);
+        const head = fluffySphere(HEAD_R, 0.024, 2.3, 24, 16);
         head.scale(1.08, 0.95, 0.98);
-        paint(head, (x, y, z) => (z > 0.2 && y < -0.03 ? f.belly : y > 0.25 ? f.shade : f.fur));
+        paint(head, (_, y) => y > 0.225 || y < -0.22 ? f.shade : f.fur);
         parts.push(head);
         for (const s of [-1, 1]) {
-            const cheek = fluffySphere(0.14, 0.1, s * 3, 12, 9);
-            cheek.translate(s * 0.15, -0.1, 0.17);
-            paint(cheek, f.belly);
-            const blush = sphere(0.05, 8, 6);
-            blush.scale(1.25, 0.7, 0.4);
-            blush.translate(s * 0.205, -0.05, 0.255);
-            paint(blush, C.blush);
-            parts.push(cheek, blush);
-            for (let w = 0; w < 3; w++) {
-                const whisker = new THREE.CylinderGeometry(0.004, 0.002, 0.24, 3);
-                whisker.rotateZ(s * (Math.PI / 2 - 0.14 + w * 0.14));
-                whisker.rotateY(-s * 0.25);
-                whisker.translate(s * 0.21, -0.08 - w * 0.022 + 0.022, 0.3);
-                paint(whisker, C.whisker);
-                parts.push(whisker);
+            const cheek = sphere(0.132, 16, 10);
+            cheek.scale(1.22, 0.91, 1);
+            cheek.translate(s * 0.159, -0.106, 0.17);
+            // A tint painted onto the cheek cannot poke through a mask or through war paint.
+            const cream = new THREE.Color(f.belly), pink = new THREE.Color(C.blush), tint = new THREE.Color();
+            paint(cheek, (x, y, z) => {
+                const d = Math.hypot((s * x - 0.232) * 8, (y + 0.073) * 16);
+                return z > 0.19 ? tint.copy(cream).lerp(pink, 1 - THREE.MathUtils.smoothstep(d, 0, 1)) : cream;
+            });
+            const muzzle = sphere(0.082, 14, 10);
+            muzzle.scale(1.17, 0.85, 0.85);
+            muzzle.translate(s * 0.053, -0.095, 0.298);
+            parts.push(cheek, paint(muzzle, f.belly));
+            // Two tapered whiskers drawn out from each cheek.
+            for (let w = 0; w < 2; w++) {
+                const whisker = new THREE.CylinderGeometry(0.0016, 0.0058, 0.17, 5);
+                whisker.rotateZ(-s * (1.48 + w * 0.27));
+                whisker.rotateY(s * 0.15);
+                whisker.translate(s * 0.255, -0.104 - w * 0.043, 0.296);
+                parts.push(paint(whisker, C.whisker));
             }
-        }
-        const muzzle = sphere(0.1, 12, 8);
-        muzzle.scale(1.2, 0.8, 0.9);
-        muzzle.translate(0, -0.11, 0.27);
-        paint(muzzle, f.belly);
-        parts.push(muzzle);
-        // two big buck teeth hanging over the mouth
-        for (const s of [-1, 1]) {
-            const tooth = new THREE.BoxGeometry(0.042, 0.056, 0.016, 1, 2, 1);
-            tooth.translate(s * 0.023, -0.196, 0.336);
-            paint(tooth, (x, y) => (y < -0.215 ? '#f1ece2' : C.teeth));
-            parts.push(tooth);
+            const tooth = cushion(0.037, 0.046, 0.018, 0.007);
+            tooth.rotateZ(s * 0.05);
+            tooth.translate(s * 0.02, -0.169, 0.347);
+            parts.push(paint(tooth, C.teeth));
         }
         return merge(parts);
     });
 }
 
-/** The two big white eyeballs (googly: the pupils are their own meshes and wobble inside). Origin between the eyes. */
+/** A soft dark top lid and cool shading below the eye keep the whites readable even on snow fur. */
 function eyeballsGeometry() {
     return cached('eyeballs', () => {
         const parts = [];
         for (const s of [-1, 1]) {
-            const eye = sphere(0.105, 18, 14);
-            eye.scale(0.86, 1.06, 0.55);
-            eye.translate(s * EYE_X, 0, EYE_Z);
-            paint(eye, (x, y) => (y < -0.075 ? '#e3e9f2' : '#ffffff'));
-            parts.push(eye);
+            const lid = sphere(0.099, 16, 10);
+            lid.scale(0.94, 1.055, 0.44);
+            lid.translate(s * EYE_X, 0.004, EYE_Z - 0.002);
+            const eye = sphere(0.095, 16, 10);
+            eye.scale(0.94, 1.055, 0.54);
+            eye.translate(s * EYE_X, 0, EYE_Z + 0.003);
+            parts.push(paint(lid, (_, y) => y > 0.02 ? '#402531' : '#c9a293'),
+                paint(eye, (_, y) => y < -0.066 || y > 0.07 ? '#cbd2e2' : '#fffdf9'));
         }
         return merge(parts);
     });
 }
 
-/** A pupil: a black disc with a big and a small highlight. Origin at its centre. */
+/** Espresso irises, dark pupils and two offset catchlights. */
 function pupilGeometry() {
     return cached('pupil', () => {
-        const pupil = sphere(0.046, 14, 10);
-        pupil.scale(1, 1.12, 0.38);
-        paint(pupil, (x, y) => (y < -0.025 ? '#3a2416' : '#120b07'));
-        const big = sphere(0.016, 8, 6);
-        big.translate(0.014, 0.02, 0.016);
-        paint(big, '#ffffff');
-        const small = sphere(0.007, 6, 4);
-        small.translate(-0.016, -0.018, 0.016);
-        paint(small, '#ffffff');
-        return merge([pupil, big, small]);
+        const iris = sphere(0.058, 14, 10);
+        iris.scale(1, 1.18, 0.36);
+        paint(iris, (_, y, z) => y > 0.002 || z < 0.009 ? '#211525' : y < -0.03 ? '#ad5831' : '#623025');
+        const pupil = sphere(0.045, 14, 9);
+        pupil.scale(1, 1.19, 0.3);
+        pupil.translate(0, 0.006, 0.012);
+        paint(pupil, '#130e1c');
+        const big = sphere(0.017, 8, 6);
+        big.scale(1, 1.1, 0.5);
+        big.translate(-0.02, 0.029, 0.024);
+        const small = sphere(0.008, 6, 4);
+        small.translate(0.022, -0.016, 0.023);
+        return merge([iris, pupil, paint(big, '#ffffff'), paint(small, '#fff3de')]);
     });
 }
 
-/** An eyebrow: a thick fuzzy bar (origin at its middle). */
 function browGeometry(f) {
     return cached(`brow-${f.brow}`, () => {
-        const brow = new THREE.CapsuleGeometry(0.018, 0.075, 3, 6);
+        const brow = new THREE.CapsuleGeometry(0.016, 0.072, 3, 8, 4);
         brow.rotateZ(Math.PI / 2);
-        brow.scale(1, 1, 0.7);
+        brow.scale(1, 1, 0.75);
+        const pos = brow.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+            const t = pos.getX(i) / 0.052;
+            pos.setY(i, pos.getY(i) + 0.014 * (1 - t * t));
+            pos.setZ(i, pos.getZ(i) - 0.015 * t * t);
+        }
+        brow.computeVertexNormals();
         paint(brow, f.brow);
         return merge([brow]);
     });
 }
 
-/** The mouth: a dark half-disc (origin at its top edge) with a pink tongue; it opens by scaling y. */
+/** The mouth opens behind the muzzle and teeth. The tongue never pokes through the teeth. */
 function mouthGeometry() {
     return cached('mouth', () => {
-        const hole = new THREE.SphereGeometry(0.085, 18, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
-        hole.scale(1, 1, 0.42);
-        paint(hole, '#5c1622');
-        const tongue = sphere(0.05, 10, 8);
-        tongue.scale(1.15, 0.6, 0.55);
-        tongue.translate(0, -0.062, 0.014);
-        paint(tongue, (x) => (Math.abs(x) < 0.006 ? '#e85a72' : '#ff7d93'));
-        return merge([hole, tongue]);
+        const hole = new THREE.SphereGeometry(0.086, 16, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+        hole.scale(1, 1, 0.235);
+        const tongue = sphere(0.045, 9, 6);
+        tongue.scale(1.2, 0.51, 0.2);
+        tongue.translate(0, -0.061, 0.014);
+        return merge([paint(hole, '#46162b'), paint(tongue, (_, y) => y < -0.055 ? '#ff8b93' : '#ef5976')]);
     });
 }
 
 function noseGeometry() {
     return cached('nose', () => {
-        const nose = sphere(0.046, 12, 8);
-        nose.scale(1.4, 0.9, 0.8);
-        paint(nose, (x, y) => (y > 0.016 ? '#ffb2c2' : C.nose));
-        return merge([nose]);
+        const nose = sphere(0.04, 14, 9);
+        nose.scale(1.21, 0.75, 0.8);
+        const pos = nose.attributes.position;
+        for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) * (1 + pos.getY(i) * 13));
+        nose.computeVertexNormals();
+        const glint = sphere(0.007, 6, 4);
+        glint.scale(1.75, 0.85, 0.5);
+        glint.translate(-0.012, 0.012, 0.028);
+        return merge([paint(nose, (_, y) => y > 0.012 ? '#ff96a0' : C.nose), paint(glint, '#ffe2e2')]);
     });
 }
 
-/** An ear segment: the outer fur and the pink inside; origin at its base. */
-function earGeometry(f, tip) {
-    return cached(`ear-${f.key}-${tip}`, () => {
-        const len = tip ? 0.2 : 0.23;
-        const r = tip ? 0.066 : 0.072;
-        const outer = limb(r, len, 10);
-        outer.scale(1, 1, 0.55);
-        paint(outer, (x, y) => (tip && y > len * 0.85 ? f.shade : f.fur));
-        const inner = limb(r * 0.58, len * 0.86, 8);
-        inner.scale(1, 1, 0.4);
-        inner.translate(0, r * 0.25, 0.024);
-        paint(inner, f.inner);
-        return merge([outer, inner]);
+/** One continuous ear with a recessed centre. Blend the base and the spring-driven tip across the fold. */
+function earGeometry(f) {
+    return cached(`ear-${f.key}`, () => {
+        // height, width, depth in head space
+        const profile = [
+            [0, 0.05, 0.035], [0.09, 0.066, 0.04], [0.16, 0.078, 0.045], [0.21, 0.089, 0.046],
+            [0.26, 0.097, 0.048], [0.31, 0.104, 0.05], [0.36, 0.109, 0.051], [0.41, 0.111, 0.052],
+            [0.47, 0.109, 0.051], [0.525, 0.103, 0.049], [0.565, 0.091, 0.043], [0.593, 0.075, 0.037],
+            [0.611, 0.055, 0.029], [0.624, 0.029, 0.018], [0.628, 0, 0],
+        ];
+        const points = [], indices = [], bones = [], weights = [], colors = [];
+        const segments = 20;
+        const tint = new THREE.Color();
+        for (let n = 0; n < profile.length; n++) {
+            const [y, w, d] = profile[n];
+            const blend = THREE.MathUtils.smoothstep(y, 0.16, 0.485);
+            const pink = y > 0.57 || y < 0.16 ? -1 : y > 0.55 || y < 0.21 ? 1 : 2;
+            for (let j = 0; j < segments; j++) {
+                const theta = j * Math.PI * 2 / segments;
+                const side = Math.min(j, segments - j);
+                const inside = side <= pink;
+                const recess = inside ? (1 - side * 0.25) * 0.018 : 0;
+                points.push(Math.sin(theta) * w, y, Math.cos(theta) * d - recess);
+                tint.set(inside ? f.inner : y < 0.11 ? f.shade : f.fur);
+                if (inside) tint.multiplyScalar(0.4 + 0.91 * y);
+                colors.push(tint.r, tint.g, tint.b);
+                bones.push(0, 1, 0, 0);
+                weights.push(1 - blend, blend, 0, 0);
+                if (!n) continue;
+                const a = (n - 1) * segments + j, b = (n - 1) * segments + (j + 1) % segments;
+                indices.push(a, b, a + segments, b, b + segments, a + segments);
+            }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setIndex(indices);
+        g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bones, 4));
+        g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+        g.computeVertexNormals();
+        return g;
     });
 }
 
 /** A short stubby arm hanging down from the shoulder, with a big round paw. */
 function armGeometry(f) {
     return cached(`arm-${f.key}`, () => {
-        const arm = limb(0.05, 0.09, 8);
+        const arm = limb(0.067, 0.14, 10);
         arm.rotateX(Math.PI);
         paint(arm, f.fur);
-        const paw = sphere(0.075, 10, 8);
-        paw.scale(1, 0.9, 1.05);
-        paw.translate(0, -0.21, 0.01);
+        const paw = sphere(0.086, 12, 8);
+        paw.scale(1, 1, 1.05);
+        paw.translate(0, -0.223, 0.01);
         paint(paw, f.belly);
-        return merge([arm, paw]);
+        const thumb = sphere(0.036, 8, 6);
+        thumb.translate(0, -0.19, 0.068);
+        return merge([arm, paw, paint(thumb, f.belly)]);
     });
 }
 
 /** The chin strap of helmets (head space). */
 function chinStrapGeometry() {
     return cached('chinstrap', () => {
-        const strap = new THREE.TorusGeometry(HEAD_R * 1.04, 0.012, 4, 24, Math.PI);
-        strap.rotateZ(Math.PI);
-        strap.translate(0, 0.07, 0.02);
-        paint(strap, C.strap);
-        return merge([strap]);
+        const parts = [];
+        for (const s of [-1, 1]) {
+            const strap = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+                new THREE.Vector3(s * 0.31, 0.235, -0.045),
+                new THREE.Vector3(s * 0.357, 0.037, -0.016),
+                new THREE.Vector3(s * 0.33, -0.132, 0.02),
+                new THREE.Vector3(s * 0.224, -0.234, 0.036),
+                new THREE.Vector3(s * 0.097, -0.269, 0.01),
+            ]), 12, 0.018, 6);
+            const clasp = sphere(0.029, 8, 6);
+            clasp.scale(0.67, 1, 1);
+            clasp.translate(s * 0.36, -0.025, -0.002);
+            parts.push(paint(strap, C.strap), paint(clasp, '#f9bc51'));
+        }
+        return merge(parts);
     });
 }
 
-/** The knitted scarf around the neck (team colour; stripes by vertex colour) with a tail that hangs down. */
+/** A thick double fold and the knot at the back. A separate pair of tails can lift on the run. */
 function scarfGeometry() {
     return cached('scarf', () => {
-        const ring = new THREE.TorusGeometry(0.17, 0.055, 8, 24);
-        ring.rotateX(Math.PI / 2);
-        ring.scale(1.05, 1, 1.05);
-        ring.translate(0, 0.6, 0.02);
-        paint(ring, (x, y, z) => (Math.floor((Math.atan2(z - 0.02, x) + Math.PI) / (Math.PI / 8)) % 2 ? '#ffffff' : '#d8d8d8'));
-        const knot = sphere(0.058, 8, 6);
-        knot.translate(0.11, 0.58, 0.15);
-        paint(knot, '#e6e6e6');
-        const tail = new THREE.BoxGeometry(0.085, 0.22, 0.03, 1, 4, 1);
-        tail.translate(0, -0.11, 0);
-        tail.rotateZ(0.3);
-        tail.rotateX(-0.3);
-        tail.translate(0.14, 0.58, 0.16);
-        paint(tail, (x, y) => (Math.floor(y * 30) % 2 ? '#ffffff' : '#d0d0d0'));
-        const fringe = new THREE.BoxGeometry(0.085, 0.04, 0.032);
-        fringe.translate(0, -0.24, 0);
-        fringe.rotateZ(0.3);
-        fringe.rotateX(-0.3);
-        fringe.translate(0.14, 0.58, 0.16);
-        paint(fringe, '#bdbdbd');
-        return merge([ring, knot, tail, fringe]);
+        const collar = new THREE.TorusGeometry(0.178, 0.06, 7, 20);
+        collar.rotateX(Math.PI / 2);
+        collar.rotateZ(-0.09);
+        collar.scale(1.05, 1, 1.08);
+        collar.translate(0, 0.568, 0.02);
+        const fold = new THREE.TorusGeometry(0.19, 0.047, 7, 20);
+        fold.rotateX(Math.PI / 2);
+        fold.rotateZ(0.145);
+        fold.scale(1.06, 1, 1.06);
+        fold.translate(0, 0.609, 0.032);
+        const knot = sphere(0.076, 10, 8);
+        knot.translate(-0.16, 0.57, -0.162);
+        return merge([paint(collar, (_, y) => y < 0.565 ? '#f0eff4' : '#b0a5b4'), paint(fold, '#ffffff'), paint(knot, '#e8e4ed')]);
+    });
+}
+
+function tailsGeometry() {
+    return cached('tails', () => {
+        const tails = [];
+        for (const long of [false, true]) {
+            const tail = new THREE.BoxGeometry(1, long ? 0.126 : 0.089, 0.026, 14, 2, 1);
+            // The centre fold runs into a notch. Leave a narrow stripe near each end.
+            paint(tail, (x, y) => x < -0.33 && x > -0.45 ? '#8a808b' : y >= 0 ? '#ffffff' : '#cdc1cf');
+            const p = tail.attributes.position;
+            for (let i = 0; i < p.count; i++) {
+                const t = 0.5 - p.getX(i), y = p.getY(i);
+                const notch = t === 1 && y === 0 ? 0.046 : 0;
+                p.setXYZ(i,
+                    -(long ? 0.45 : 0.31) * t + notch,
+                    y + Math.sin(t * 6.28) * 0.035 - (long ? 0.02 : 0.206) * t,
+                    p.getZ(i) - (long ? 0.36 : 0.22) * t + (y === 0 ? 0.014 : 0));
+            }
+            tail.computeVertexNormals();
+            tails.push(tail);
+        }
+        return merge(tails);
     });
 }
 
@@ -324,7 +421,7 @@ function plasterGeometry() {
 /** A gauze bandage wrapped around the base of an ear, with a little bow. */
 function bandageGeometry() {
     return cached('bandage', () => {
-        const wrap = new THREE.CylinderGeometry(0.082, 0.085, 0.09, 12, 2, true);
+        const wrap = new THREE.CylinderGeometry(0.082, 0.085, 0.09, 12, 2);
         wrap.scale(1, 1, 0.62);
         paint(wrap, (x, y) => (Math.abs(y) < 0.008 ? '#e6e0d2' : '#fbf8f0'));
         const bowL = sphere(0.03, 6, 4);
@@ -368,7 +465,7 @@ function starsGeometry() {
     });
 }
 
-const eyeMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.05 });
+const eyeMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36 });
 const noseMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 });
 const plainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
 const starMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -532,7 +629,7 @@ export class Bunny {
         this.squash = 0; // a landing squash that decays
         this.hop = 0; // phase of the walking hops
         this.lastHopCycle = 0;
-        this.prevY = 0;
+        this.prevY = -0.5;
         this.prevV = 0;
         this.blinkIn = 1 + Math.random() * 3;
         this.blink = 0;
@@ -568,7 +665,7 @@ export class Bunny {
         this.createModel();
 
         this.label = new Label(this.name, this.color);
-        this.label.sprite.position.y = 1.92;
+        this.label.sprite.position.y = 1.96;
         this.root.add(this.label.sprite);
         this.label.set(this.health, this.maxHealth, true);
 
@@ -589,7 +686,10 @@ export class Bunny {
 
     /** Dresses the bunny anew: { fur, outfit, face } keys (missing ones stay), color = a new team colour. */
     setLook(look = {}) {
-        if (look.color) this.color = look.color;
+        if (look.color && look.color !== this.color) {
+            this.color = this.label.color = look.color;
+            this.label.draw();
+        }
         this.look = {
             fur: look.fur || this.look.fur,
             outfit: look.outfit || this.look.outfit,
@@ -598,6 +698,7 @@ export class Bunny {
         this.fur = furOf(this.look.fur);
         const old = this.model;
         this.spinner.remove(old);
+        for (const ear of this.earNodes) ear.skeleton.dispose();
         this.furMaterial.dispose();
         this.weapon = null;
         this.createModel();
@@ -613,13 +714,15 @@ export class Bunny {
         this.body = part(bodyGeometry(f), this.furMaterial, this.model);
         this.body.receiveShadow = true;
         this.scarf = part(scarfGeometry(), team, this.model);
+        this.tails = part(tailsGeometry(), team, this.model, -0.16, 0.57, -0.162);
 
         this.neck = new THREE.Group(); // turns and tilts the head
         this.neck.position.set(0, 0.62, 0.04);
         this.neck.rotation.order = 'YXZ';
         this.model.add(this.neck);
         this.head = new THREE.Group();
-        this.head.position.set(0, 0.27, 0.02);
+        this.head.position.set(0, 0.29, 0.02);
+        this.head.scale.setScalar(1.075);
         this.neck.add(this.head);
         const headMesh = part(headGeometry(f), this.furMaterial, this.head);
         headMesh.receiveShadow = true;
@@ -644,9 +747,9 @@ export class Bunny {
             brow.userData.side = s;
             return brow;
         });
-        this.nose = part(noseGeometry(), noseMaterial, this.head, 0, -0.055, 0.35, false);
-        this.mouth = part(mouthGeometry(), noseMaterial, this.head, 0, -0.172, 0.31, false);
-        this.mouth.scale.set(1, 0.3, 1);
+        this.nose = part(noseGeometry(), noseMaterial, this.head, 0, -0.049, 0.36, false);
+        this.mouth = part(mouthGeometry(), noseMaterial, this.head, 0, -0.136, 0.313, false);
+        this.mouth.scale.set(1, 0.68, 1);
 
         this.helmet = new THREE.Group();
         this.helmet.position.set(0, 0.23, -0.05);
@@ -658,28 +761,34 @@ export class Bunny {
         // the ears: a base and a tip each, the tips are springs
         this.earNodes = [-1, 1].map(s => {
             const base = new THREE.Group();
-            base.position.set(s * 0.12, 0.26, -0.05);
+            base.position.set(s * 0.12, 0.225, -0.05);
             base.rotation.order = 'ZXY';
             this.head.add(base);
-            part(earGeometry(f, false), this.furMaterial, base);
-            const tip = new THREE.Group();
-            tip.position.y = 0.28;
+            const mesh = new THREE.SkinnedMesh(earGeometry(f), this.furMaterial);
+            const root = new THREE.Bone(), tip = new THREE.Bone();
+            tip.position.y = 0.323;
             tip.rotation.order = 'ZXY';
-            base.add(tip);
-            part(earGeometry(f, true), this.furMaterial, tip);
-            return { base, tip, side: s };
+            root.add(tip);
+            mesh.add(root);
+            const skeleton = new THREE.Skeleton([root, tip]);
+            mesh.bind(skeleton);
+            mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.32, 0), 0.4);
+            mesh.castShadow = true;
+            base.add(mesh);
+            return { base, tip, side: s, skeleton };
         });
 
         // slapstick: plasters for a battered bunny, the dizzy stars
-        this.plaster = part(plasterGeometry(), plainMaterial, this.head, -0.205, -0.085, 0.285, false);
+        this.plaster = part(plasterGeometry(), plainMaterial, this.head, -0.205, -0.085, 0.303, false);
         this.plaster.rotation.set(-0.1, -0.5, 0.3);
-        this.bandage = part(bandageGeometry(), plainMaterial, this.earNodes[1].base, 0, 0.12, 0, false);
+        this.bandage = part(bandageGeometry(), plainMaterial, this.earNodes[1].base, 0, 0.26, 0, false);
+        this.bandage.scale.set(1.33, 1, 1.17);
         this.stars = part(starsGeometry(), starMaterial, this.head, 0, 0.52, -0.02, false);
         this.stars.visible = false;
 
         this.arms = [-1, 1].map(s => {
             const shoulder = new THREE.Group();
-            shoulder.position.set(s * 0.2, 0.52, 0.08);
+            shoulder.position.set(s * 0.21, 0.506, 0.083);
             shoulder.rotation.order = 'XZY';
             this.model.add(shoulder);
             part(armGeometry(f), this.furMaterial, shoulder);
@@ -985,7 +1094,7 @@ export class Bunny {
         const c = this.clock;
         const p = {
             y: 0, sx: 1, sy: 1, lean: 0, roll: 0, twist: 0, headX: 0, headY: 0, headZ: 0,
-            armL: { x: -0.2, z: -0.2 }, armR: { x: -0.2, z: 0.2 }, earBack: -0.12, earSpread: 0.18, earPush: 0,
+            armL: { x: -0.49, z: -0.26 }, armR: { x: -0.49, z: 0.26 }, earBack: -0.115, earSpread: 0.23, earPush: 0,
             weapon: false, weaponPitch: 0, kick: 0, snack: false, eyes: 1,
             // the face: brows up/down and tilted (+ angry, − worried), the mouth open 0 .. 1.3 and its width, where the pupils look, their size
             browY: 0, browTilt: 0, browSkew: 0, mouth: 0.3, mouthW: 1, mouthRot: 0, mouthX: 0, gaze: this.gazeMode, gazeY: 0, pupil: 1, helmetRub: 0,
@@ -1115,6 +1224,15 @@ export class Bunny {
             }
             default: // idle
                 p.headY = this.lookYaw;
+                p.headZ = 0.055 * Math.sin(c * 1.25) - this.lookYaw * 0.16;
+                p.headX = 0.026 * Math.cos(c * 1.9);
+                p.armL.x += breath * 3;
+                p.armR.x -= breath * 3;
+                p.browTilt = 0.16;
+                p.browSkew = 0.008 + breath * 0.17;
+                p.mouth = 0.76 + breath;
+                p.mouthW = 1.1;
+                p.mouthRot = 0.09;
                 break;
         }
 
@@ -1463,6 +1581,11 @@ export class Bunny {
         m.rotation.z = smooth(m.rotation.z, p.roll, 14, dt);
         m.rotation.y = this.yaw + p.twist;
 
+        const running = this.moving > 0 || this.flight;
+        const flutter = Math.sin(this.clock * (running ? 16 : 4));
+        this.tails.rotation.z = smooth(this.tails.rotation.z, (running ? -0.18 : 0.26) + flutter * 0.11, 12, dt);
+        this.tails.rotation.y = smooth(this.tails.rotation.y, (running ? -0.45 : -0.08) + 0.14 * Math.sin(this.clock * 2.4), 12, dt);
+
         this.neck.rotation.x = smooth(this.neck.rotation.x, p.headX, 10, dt);
         this.headYaw = smooth(this.headYaw, p.headY, 6, dt);
         this.neck.rotation.y = this.headYaw;
@@ -1494,10 +1617,11 @@ export class Bunny {
             ear.base.rotation.x = smooth(ear.base.rotation.x, p.earBack + twitch, 12, dt);
             ear.base.rotation.z = -ear.side * p.earSpread;
             const flop = this.flopEar && i === 1;
-            const target = flop ? 0.35 : 0.05;
+            const sway = Math.sin(this.clock * 2.4 + i * 1.5);
+            const target = (flop ? 0.36 : 0.05) + 0.065 * sway;
             const push = Math.max(-40, Math.min(40, -accel * 0.9)) - (this.flight ? 30 : 0);
             ear.tip.rotation.x = this.ears[i].step(dt, target, push);
-            ear.tip.rotation.z = flop ? -1.05 : -ear.side * 0.05;
+            ear.tip.rotation.z = flop ? -0.82 + 0.12 * sway + p.earBack * 0.26 : -ear.side * (0.04 + 0.045 * sway);
         }
 
         this.applyFace(p, dt, accel);
@@ -1606,8 +1730,8 @@ export class Bunny {
             const spring = this.pupilSprings[i];
             spring.step(dt, i === 0 ? tx : tx2 ?? tx, i === 0 ? ty : ty2 ?? ty, push);
             const pupil = this.pupils[i];
-            pupil.position.x = (i === 0 ? -EYE_X : EYE_X) + spring.x * 0.034;
-            pupil.position.y = spring.y * 0.04;
+            pupil.position.x = (i === 0 ? -EYE_X + 0.006 : EYE_X - 0.006) + spring.x * 0.025;
+            pupil.position.y = spring.y * 0.027;
             const size = smooth(pupil.scale.x, p.pupil, 12, dt);
             pupil.scale.set(size, size, 1);
         }
@@ -1686,6 +1810,7 @@ export class Bunny {
 
     dispose() {
         if (this.ghost) for (const mat of this.ghost.userData.materials) mat.dispose();
+        for (const ear of this.earNodes) ear.skeleton.dispose();
         this.shieldMesh?.parent?.remove(this.shieldMesh);
         this.root.parent?.remove(this.root);
         this.label.dispose();
@@ -1706,7 +1831,7 @@ class Bubble {
         this.texture = new THREE.CanvasTexture(this.canvas);
         this.texture.colorSpace = THREE.SRGBColorSpace;
         this.texture.anisotropy = 4;
-        this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.texture, depthTest: false, transparent: true }));
+        this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.texture, depthTest: false, depthWrite: false, toneMapped: false, transparent: true }));
         this.sprite.renderOrder = 11;
         this.sprite.center.set(0.14, 0);
         this.sprite.visible = false;
@@ -1724,7 +1849,7 @@ class Bubble {
             this.sprite.scale.set(this.base.x * k * pop, this.base.y * k * pop, 1);
             const b = this.bunny;
             const labelShown = b.alive && !b.labelHidden;
-            this.sprite.position.set(0.1, labelShown ? 1.92 + 0.46 * k : 1.55 + 0.15 * k, 0);
+            this.sprite.position.set(0.1, labelShown ? 1.96 + 0.46 * k : 1.65 + 0.15 * k, 0);
             this.sprite.updateMatrixWorld();
         };
         labels.add(this);
@@ -1806,14 +1931,14 @@ class Bubble {
         c.save();
         c.translate(0, 5);
         path();
-        c.fillStyle = 'rgba(40,24,10,0.35)';
+        c.fillStyle = 'rgba(12,26,50,0.36)';
         c.fill();
         c.restore();
         path();
         c.fillStyle = '#fff7e2';
         c.fill();
         c.lineWidth = 7;
-        c.strokeStyle = '#4a2c14';
+        c.strokeStyle = '#14243d';
         c.stroke();
         // a gloss on top
         c.beginPath();
@@ -1822,7 +1947,7 @@ class Bubble {
         c.fill();
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.fillStyle = '#4a2c14';
+        c.fillStyle = '#14243d';
         lines.forEach((l, i) => c.fillText(l, bx + bw / 2, by + 17 + lh * (i + 0.5) + 2));
         this.texture.needsUpdate = true;
     }
@@ -1932,15 +2057,15 @@ class Label {
         this.texture = new THREE.CanvasTexture(this.canvas);
         this.texture.colorSpace = THREE.SRGBColorSpace;
         this.texture.anisotropy = 4;
-        this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.texture, depthTest: false, transparent: true }));
-        this.base = new THREE.Vector2(1.55, 1.55 * 176 / 512);
+        this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.texture, depthTest: false, depthWrite: false, toneMapped: false, transparent: true }));
+        this.base = new THREE.Vector2(1.58, 1.58 * 176 / 512);
         this.sprite.scale.set(this.base.x, this.base.y, 1);
         this.sprite.renderOrder = 10;
         this.sprite.center.set(0.5, 0.2);
         // grows a little with the distance so it stays readable
         this.sprite.onBeforeRender = (renderer, scene, camera) => {
             const d = camera.position.distanceTo(this.sprite.getWorldPosition(tmpVector));
-            const k = Math.max(0.85, Math.min(2.6, d / 13));
+            const k = Math.max(0.85, Math.min(3, d / 11.6));
             this.sprite.scale.set(this.base.x * k, this.base.y * k, 1);
             this.sprite.updateMatrixWorld();
         };
@@ -1977,46 +2102,37 @@ class Label {
         const W = 512;
         c.clearRect(0, 0, W, 176);
         c.lineJoin = 'round';
-        // the name in a pill of the team colour
-        c.font = `48px ${FONT}`;
+        // One plate per bunny. Keep health on a dark patch so it stays readable when the bar drains.
+        const ink = '#14243d';
         const text = this.name;
-        const tw = Math.min(400, c.measureText(text).width);
-        const pw = tw + 56, ph = 66, px = (W - pw) / 2, py = 6;
-        roundRect(c, px, py + 5, pw, ph, 33, 'rgba(40,24,10,0.45)');
-        roundRect(c, px, py, pw, ph, 33, this.color, 'rgba(40,24,10,0.9)', 6);
-        roundRect(c, px + 8, py + 6, pw - 16, ph * 0.38, 18, 'rgba(255,255,255,0.22)');
+        c.font = `57px ${FONT}`;
+        const nw = Math.max(130, Math.min(290, c.measureText(text).width));
+        const w = nw + 206;
+        const x = (W - w) / 2;
+        roundRect(c, x - 2, 29, w + 4, 125, 34, 'rgba(15,26,57,0.42)');
+        roundRect(c, x, 20, w, 121, 32, ink, 'rgba(255,255,255,0.88)', 6);
+        roundRect(c, x + 7, 27, nw + 34, 69, 25, this.color);
+        roundRect(c, x + 14, 30, nw + 20, 25, 16, 'rgba(255,255,255,0.17)');
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.lineWidth = 9;
-        c.strokeStyle = 'rgba(40,24,10,0.85)';
-        c.strokeText(text, W / 2, py + ph / 2 + 3, 400);
+        c.lineWidth = 10;
+        c.strokeStyle = ink;
+        c.strokeText(text, x + 24 + nw / 2, 65, nw);
         c.fillStyle = '#ffffff';
-        c.fillText(text, W / 2, py + ph / 2 + 3, 400);
-        // the health bar
-        const bx = 106, by = 92, bw = 300, bh = 46;
-        roundRect(c, bx, by + 5, bw, bh, 23, 'rgba(40,24,10,0.45)');
-        roundRect(c, bx, by, bw, bh, 23, '#2a1c10', 'rgba(40,24,10,0.95)', 5);
+        c.fillText(text, x + 24 + nw / 2, 65, nw);
+        c.font = `56px ${FONT}`;
+        c.fillText(String(Math.max(0, Math.round(this.health))), x + w - 62, 65, 90);
+        heart(c, x + w - 134, 68, 39);
+        const bx = x + 16, by = 105, bw = w - 32;
+        roundRect(c, bx, by, bw, 23, 12, '#324660');
         const share = Math.max(0, Math.min(1, this.shown / this.max));
         const ghost = Math.max(0, Math.min(1, this.ghost / this.max));
-        const inner = bw - 12;
-        if (ghost > share) roundRect(c, bx + 6, by + 6, Math.max(18, inner * ghost), bh - 12, 17, '#fff2c4');
+        if (ghost > share) roundRect(c, bx, by, bw * ghost, 23, 12, '#fff2c4');
         if (share > 0) {
-            const col = share > 0.55 ? ['#7ee05a', '#3fae2a'] : share > 0.28 ? ['#ffe066', '#f0a800'] : ['#ff7a6a', '#d92b1f'];
-            const grad = c.createLinearGradient(0, by, 0, by + bh);
-            grad.addColorStop(0, col[0]);
-            grad.addColorStop(1, col[1]);
-            roundRect(c, bx + 6, by + 6, Math.max(18, inner * share), bh - 12, 17, grad);
-            roundRect(c, bx + 12, by + 9, Math.max(8, inner * share - 12), (bh - 12) * 0.32, 8, 'rgba(255,255,255,0.35)');
+            const color = share > 0.55 ? '#80ec62' : share > 0.28 ? '#ffcc3e' : '#ff5961';
+            roundRect(c, bx, by, bw * share, 23, 12, color);
+            roundRect(c, bx, by, bw * share, 8, 4, 'rgba(255,255,255,0.3)');
         }
-        c.font = `34px ${FONT}`;
-        c.lineWidth = 7;
-        c.strokeStyle = 'rgba(40,24,10,0.9)';
-        const hp = String(Math.max(0, Math.round(this.health)));
-        c.strokeText(hp, W / 2, by + bh / 2 + 2);
-        c.fillStyle = '#ffffff';
-        c.fillText(hp, W / 2, by + bh / 2 + 2);
-        // a little heart at the left
-        heart(c, bx - 4, by + bh / 2, 26);
         this.texture.needsUpdate = true;
     }
 

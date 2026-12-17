@@ -7,8 +7,8 @@
     <meta name="matgame-game" content="bunnywarfare" />
     <meta name="matgame-version" content="" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-    <meta name="theme-color" content="#c2410c" />
-    <meta name="description" content="BunnyWarfare – rundenbasierte 3D-Hasenschlacht im Browser, allein gegen Bots oder mit Freunden." />
+    <meta name="theme-color" content="#14243d" />
+    <meta name="description" content="BunnyWarfare – rundenbasierte Hasenschlacht in 2D und 3D im Browser, allein gegen Bots oder mit Freunden." />
     <title>BunnyWarfare</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png" />
@@ -17,7 +17,12 @@
     <link rel="preload" href="fonts/lilita-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/nunito-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="css/play.css" />
+    <link rel="preload" href="img/island-rush.webp" as="image" />
+    <link rel="preload" href="img/logo/title.webp" as="image" />
+    <link rel="stylesheet" href="css/menu.css" />
     <link rel="stylesheet" href="css/effects.css" />
+    <link rel="stylesheet" href="css/match.css" />
+    <link rel="stylesheet" href="css/classic.css" />
     <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js" } }</script>
 </head>
 <body>
@@ -25,6 +30,11 @@
     <!-- the 3D scene fills the window; everything else lies on top of it -->
     <div id="bw-stage" class="bw-stage is-soft" aria-label="Spielfeld"></div>
     <div id="bw-floaters" class="bw-floaters" aria-hidden="true"></div>
+
+    <div id="title-art" aria-hidden="true">
+        <div class="drift"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div id="bw-loading" role="status" hidden><span>Die Insel wird vorbereitet …</span></div>
 
     <!-- the menus (built by js/game/menu.js) -->
     <div id="layer-auth" class="layer" hidden></div>
@@ -34,54 +44,78 @@
 
     <!-- the HUD of a match -->
     <div id="bw-hud" class="hud" hidden>
-        <header class="hud-top">
-            <div class="hud-panel turn" id="bw-turn">
-                <div class="text">
-                    <strong id="bw-turn-title">–</strong>
-                    <small id="bw-turn-sub"></small>
-                </div>
-                <div class="timer" id="bw-timer" title="Zeit des Zuges">–</div>
+        <header class="battle-turn" id="bw-turn">
+            <div class="turn-dial" id="bw-timer" title="Verbleibende Sekunden">–</div>
+            <div class="turn-copy" aria-live="polite">
+                <strong id="bw-turn-title">–</strong>
+                <small id="bw-turn-sub"></small>
             </div>
-            <div class="hud-panel wind" title="Wind">
-                <svg id="bw-wind-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L19 12 H14.5 V22 H9.5 V12 H5 Z" fill="#6ab7ff" stroke="#3b2414" stroke-width="2" stroke-linejoin="round" /></svg>
-                <div class="bar"><i id="bw-wind-fill"></i></div>
+            <div class="battle-wind" title="Windrichtung relativ zur Kamera">
+                <svg id="bw-wind-arrow" viewBox="0 0 32 32" aria-hidden="true">
+                    <path d="M16 3 27 27 16 21 5 27Z" fill="#63f5df" stroke="#ecfffd" stroke-width="1.5" stroke-linejoin="round"/>
+                    <path d="M16 5 25 25 16 20Z" fill="#1a999e"/>
+                </svg>
                 <small id="bw-wind-text">Wind</small>
+                <span class="meter"><i id="bw-wind-fill"></i></span>
             </div>
+            <button type="button" id="bw-challenge" title="Etappenziele ansehen" hidden></button>
         </header>
 
-        <aside class="hud-panel hud-teams" id="bw-teams" aria-label="Teams"></aside>
+        <aside class="battle-teams" id="bw-teams" aria-label="Teams"></aside>
+        <div id="bw-impact" role="status" hidden></div>
 
-        <div class="hud-menu">
-            <button type="button" class="round-btn" id="bw-btn-bird" title="Vogelperspektive (V)" aria-label="Vogelperspektive"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l6-3 6 3 6-3v11l-6 3-6-3-6 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 5v11M15 8v11" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="11" r="1.6" fill="currentColor"/></svg></button>
-            <button type="button" class="round-btn" id="bw-btn-help" title="Hilfe (H)" aria-label="Hilfe"><svg class="ico" aria-hidden="true"><use href="#mat-i-help-circle"></use></svg></button>
-            <button type="button" class="round-btn" id="bw-btn-sound" title="Ton an/aus" aria-label="Ton an/aus"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
-            <button type="button" class="round-btn" id="bw-btn-full" title="Vollbild" aria-label="Vollbild"><svg class="ico" aria-hidden="true"><use href="#mat-i-monitor"></use></svg></button>
-            <button type="button" class="round-btn" id="bw-btn-menu" title="Menü" aria-label="Menü"><svg class="ico" aria-hidden="true"><use href="#mat-i-menu"></use></svg></button>
-            <div class="hud-panel dropdown" id="bw-dropdown" hidden>
-                <button type="button" class="btn small" id="bw-btn-surrender"><svg class="ico" aria-hidden="true"><use href="#mat-i-x-circle"></use></svg><span>Aufgeben</span></button>
-                <button type="button" class="btn small" id="bw-btn-leave"><svg class="ico" aria-hidden="true"><use href="#mat-i-logout"></use></svg><span>Zum Menü</span></button>
+        <nav class="battle-nav" aria-label="Spieloptionen">
+            <button aria-pressed="false" type="button" id="bw-btn-bird" title="Vogelperspektive (V)" aria-label="Vogelperspektive (V)" class="battle-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 6-3 6 3 6-3v13l-6 3-6-3-6 3zM9 4v13M15 7v13"/></svg></button>
+            <button type="button" id="bw-btn-help" title="Spielhilfe (H)" aria-label="Spielhilfe (H)" class="battle-icon"><svg class="ico" aria-hidden="true"><use href="#mat-i-help-circle"></use></svg></button>
+            <button aria-controls="bw-chat" aria-expanded="false" type="button" id="bw-btn-chat" title="Spielverlauf und Chat (Enter)" aria-label="Spielverlauf und Chat (Enter)" class="battle-icon"><svg class="ico" aria-hidden="true"><use href="#mat-i-message-square"></use></svg></button>
+            <button aria-controls="bw-dropdown" aria-expanded="false" type="button" id="bw-btn-menu" title="Menü (Esc)" aria-label="Menü (Esc)" class="battle-icon"><svg class="ico" aria-hidden="true"><use href="#mat-i-menu"></use></svg></button>
+            <div class="battle-menu" id="bw-dropdown" hidden>
+                <button type="button" id="bw-btn-sound"><svg class="ico" aria-hidden="true"><use href="#mat-i-volume"></use></svg><span>Ton</span></button>
+                <button type="button" id="bw-btn-full"><svg class="ico" aria-hidden="true"><use href="#mat-i-monitor"></use></svg><span>Vollbild</span></button>
+                <button type="button" id="bw-btn-surrender"><svg class="ico" aria-hidden="true"><use href="#mat-i-x-circle"></use></svg><span>Aufgeben</span></button>
+                <button type="button" id="bw-btn-leave"><svg class="ico" aria-hidden="true"><use href="#mat-i-logout"></use></svg><span>Zum Menü</span></button>
             </div>
+            <aside class="battle-chat" id="bw-chat" aria-label="Spielverlauf und Chat" hidden>
+                <div class="chatlog" id="bw-chat-log" aria-live="polite"></div>
+                <form id="bw-chat-form" autocomplete="off">
+                    <input class="field" id="bw-chat-input" maxlength="200" placeholder="Nachricht …" aria-label="Chat-Nachricht" />
+                    <button class="battle-icon" type="submit" title="Senden" aria-label="Senden"><svg class="ico" aria-hidden="true"><use href="#mat-i-arrow-right"></use></svg></button>
+                </form>
+            </aside>
+        </nav>
+
+        <div id="bw-stick" aria-hidden="true" hidden>
+            <svg viewBox="0 0 100 100"><path d="m42 14 8-7 8 7M14 42l-7 8 7 8m28 28 8 7 8-7m28-44 7 8-7 8" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <i></i>
         </div>
 
-        <aside class="hud-panel hud-chat" aria-label="Chat">
-            <div class="chatlog" id="bw-chat-log" aria-live="polite"></div>
-            <form id="bw-chat-form" autocomplete="off">
-                <input class="field" id="bw-chat-input" maxlength="200" placeholder="Enter = Chat" aria-label="Chat-Nachricht" />
-            </form>
-        </aside>
-
-        <footer class="hud-bottom">
-            <div class="hud-panel stamina" id="bw-stamina" hidden>
-                <span>Ausdauer</span>
-                <div class="bar"><i id="bw-stamina-fill"></i></div>
+        <footer class="battle-dock">
+            <button hidden type="button" id="bw-results" class="btn primary"><svg class="ico" aria-hidden="true"><use href="#mat-i-trophy"></use></svg><span>Zum Ergebnis</span></button>
+            <div id="bw-tips" hidden>
+                <span class="run-meter" id="bw-stamina" title="Verbleibende Laufstrecke" hidden>
+                    <svg class="ico" aria-hidden="true"><use href="#mat-i-route"></use></svg>
+                    <span class="meter"><i id="bw-stamina-fill"></i></span>
+                    <b id="bw-distance"></b>
+                </span>
+                <span id="bw-tip"></span>
             </div>
-            <div class="hud-panel arsenal">
-                <div class="weapons" id="bw-weapons" role="toolbar" aria-label="Waffen"></div>
-                <div class="controls">
-                    <div class="aiminfo" id="bw-aiminfo">Winkel –</div>
-                    <div class="power" id="bw-power" title="Kraft (Leertaste halten)"><i id="bw-power-fill"></i></div>
-                    <button type="button" class="btn primary" id="bw-btn-fire"><svg class="ico" aria-hidden="true"><use href="#mat-i-crosshair"></use></svg><span>Feuer</span></button>
-                    <button type="button" class="btn" id="bw-btn-skip" title="Zug beenden (Tab)"><svg class="ico" aria-hidden="true"><use href="#mat-i-chevron-right"></use></svg><span>Weiter</span></button>
+            <div class="battle-console" id="bw-console">
+                <div class="battle-loadout" id="bw-weapons" role="toolbar" aria-label="Waffen"></div>
+                <div class="battle-actions">
+                    <div class="battle-aim">
+                        <span id="bw-equipped"></span>
+                        <div class="battle-angle">
+                            <button type="button" id="bw-pitch-down" title="Winkel senken (↓)" aria-label="Winkel senken (↓)"><svg class="ico" aria-hidden="true"><use href="#mat-i-chevron-down"></use></svg></button>
+                            <strong id="bw-aiminfo"></strong>
+                            <button type="button" id="bw-pitch-up" title="Winkel erhöhen (↑)" aria-label="Winkel erhöhen (↑)"><svg class="ico" aria-hidden="true"><use href="#mat-i-chevron-up"></use></svg></button>
+                        </div>
+                    </div>
+                    <div id="bw-power" title="Die Markierung zeigt die Kraft der Vorschau">
+                        <div><span id="bw-power-label">Kraft</span><strong id="bw-power-number"></strong></div>
+                        <div class="charge-meter"><i id="bw-power-fill"></i><b id="bw-notch"></b></div>
+                    </div>
+                    <button type="button" id="bw-btn-fire"><svg class="ico" aria-hidden="true"><use href="#mat-i-crosshair"></use></svg><span>Feuer</span></button>
+                    <button type="button" id="bw-btn-skip" title="Zug beenden (Tab)" aria-label="Zug beenden (Tab)"><svg class="ico" aria-hidden="true"><use href="#mat-i-chevron-right"></use></svg><span>Weiter</span></button>
                 </div>
             </div>
         </footer>
@@ -90,25 +124,31 @@
     <div id="layer-over" class="layer dim" hidden></div>
 
     <div class="layer dim" id="bw-help" hidden>
-        <section class="panel narrow">
-            <div class="panel-head"><h2 class="title small">Steuerung</h2></div>
-            <ul class="keys">
-                <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen (Ausdauer pro Zug)</li>
-                <li><kbd>Maus ziehen</kbd> Kamera drehen = Richtung · <kbd>rechte Maustaste</kbd> ziehen = genau zielen</li>
-                <li><kbd>Mausrad</kbd> zoomen · <kbd>Q</kbd><kbd>E</kbd> drehen</li>
-                <li><kbd>↑</kbd><kbd>↓</kbd> / <kbd>R</kbd><kbd>F</kbd> Winkel · <kbd>Shift</kbd> halten = fein</li>
-                <li><kbd>Leertaste</kbd> halten = Kraft, loslassen = Feuer</li>
-                <li><kbd>1</kbd>–<kbd>9</kbd> Waffe · Luftschlag &amp; Hasenloch: Ziel anklicken</li>
-                <li><kbd>V</kbd> Vogelperspektive über die ganze Insel (Luftschlag: automatisch)</li>
-                <li>Kisten fallen vom Himmel: hinlaufen und einsammeln – Waffen, Leben, Extras</li>
-                <li><kbd>Tab</kbd> Zug beenden · <kbd>Enter</kbd> Chat · <kbd>H</kbd> Hilfe</li>
-            </ul>
-            <div class="panel-foot"><span class="spacer"></span><button type="button" class="btn primary" id="bw-help-close">Verstanden!</button></div>
+        <section class="panel battle-help" role="dialog" aria-modal="true" aria-labelledby="help-title">
+            <div class="panel-head"><h2 class="title small" id="help-title">So spielst du</h2></div>
+            <div id="bw-goals" hidden></div>
+            <p>Wer am Ende noch Hasen auf der Insel hat, gewinnt. Sammle unterwegs Kisten für Leben, Munition und Extras.</p>
+            <ol>
+                <li><b>Position finden</b><span>Laufe mit <kbd>WASD</kbd> oder dem Steuerknüppel. Nach dem Schuss bleiben drei Sekunden für den Rückzug.</span></li>
+                <li><b>Zielen</b><span>Ziehe das Bild für die Richtung. Mit <kbd>↑</kbd> <kbd>↓</kbd> oder den Pfeilen am Winkel stellst du die Flugbahn ein. Bei Möhrenregen und Hasenloch tippst du direkt auf die Insel.</span></li>
+                <li><b>Feuern</b><span>Halte <kbd>Leertaste</kbd> oder die Feuertaste. Lass an der weißen Marke los, um die Kraft der Vorschau zu treffen. Bei voller Kraft löst sich der Schuss automatisch.</span></li>
+            </ol>
+            <details>
+                <summary>Alle Tastenkürzel</summary>
+                <ul class="keys">
+                    <li><kbd>1</kbd>–<kbd>9</kbd> Waffe wählen · <kbd>Tab</kbd> Zug beenden</li>
+                    <li><kbd>Q</kbd> <kbd>E</kbd> Drehen · <kbd>R</kbd> <kbd>F</kbd> Winkel · <kbd>Shift</kbd> Feinsteuerung</li>
+                    <li><kbd>Rechts ziehen</kbd> Präzise zielen · <kbd>Mausrad</kbd> Zoomen</li>
+                    <li><kbd>V</kbd> Vogelperspektive · <kbd>Enter</kbd> Spielverlauf und Chat</li>
+                    <li><kbd>H</kbd> Spielhilfe · <kbd>Esc</kbd> Laden abbrechen oder Menü öffnen</li>
+                </ul>
+            </details>
+            <div class="panel-foot"><strong>Die Zeit läuft weiter.</strong><span class="spacer"></span><button type="button" class="btn primary" id="bw-help-close">Weiterspielen</button></div>
         </section>
     </div>
 
     <div class="layer dim" id="bw-confirm" hidden>
-        <section class="panel narrow">
+        <section class="panel narrow" role="dialog" aria-modal="true" aria-label="Wirklich aufgeben?">
             <div class="panel-head center"><h2 class="title small">Wirklich aufgeben?</h2></div>
             <p class="lead" style="text-align:center">Alle deine Hasen verlassen das Schlachtfeld.</p>
             <div class="panel-foot" style="justify-content:center">
@@ -120,7 +160,7 @@
 
     <div class="splash" id="bw-splash">
         <div class="splash__inner">
-            <img src="img/logo/bunnywarfare-mark.svg" alt="" width="140" height="140" />
+            <img src="img/logo/title.webp" alt="BunnyWarfare" width="360" height="180" />
             <span>Hasen werden geweckt</span>
             <span class="splash__dots"><i></i><i></i><i></i></span>
         </div>

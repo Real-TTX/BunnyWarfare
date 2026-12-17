@@ -301,7 +301,7 @@ export class AimGuide {
             const cross = new THREE.Mesh(this.markerGeometry, new THREE.MeshBasicMaterial({ map: this.texture, color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
             cross.renderOrder = 6;
             // the crosshair shows through small bumps, a little
-            const ghost = new THREE.Mesh(this.markerGeometry, new THREE.MeshBasicMaterial({ map: this.texture, color: 0xffffff, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false }));
+            const ghost = new THREE.Mesh(this.markerGeometry, new THREE.MeshBasicMaterial({ map: this.texture, color: 0xffffff, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
             ghost.renderOrder = 7;
             cross.add(ghost);
             marker.add(cross);
@@ -345,7 +345,7 @@ export class AimGuide {
             }
         }
         for (let i = used; i < this.markers.length; i++) this.markers[i].visible = false;
-        this.layDots();
+        // update() lays out the dots once per frame, after camera and guide updates.
     }
 
     hide() {

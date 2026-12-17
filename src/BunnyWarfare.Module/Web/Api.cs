@@ -17,7 +17,7 @@ public static class Api
 {
     public sealed record CreateMatchRequest(string? Name, long WorldId, int MaxTeams, int BunniesPerTeam, int BunnyHealth, int TurnSeconds, bool IsPublic, int? CrateRate = null);
 
-    public sealed record QuickMatchRequest(long? WorldId, int Bots = 1, string? Level = null);
+    public sealed record QuickMatchRequest(long? WorldId, int Bots = 1, string? Level = null, int? CrateRate = null);
 
     public sealed record ProfileRequest(string? TeamName, string? TeamColor);
 
@@ -114,9 +114,10 @@ public static class Api
             var world = worlds.FirstOrDefault(w => w.Id == body.WorldId) ?? worlds[Random.Shared.Next(worlds.Count)];
             var settings = await SettingLogic.GetAsync(db);
             var bots = Math.Clamp(body.Bots, 1, Math.Max(1, settings.MaxTeamsPerMatch - 1));
+            var rate = body.CrateRate is { } r && Enum.IsDefined((CrateRate)r) ? (CrateRate)r : CrateRate.Normal;
             var name = $"Schnellspiel von {me.DisplayName}";
             var token = await MatchLogic.CreateAsync(db, me,
-                new MatchInput(name.Length > 60 ? name[..60] : name, world.Id, bots + 1, 3, 100, settings.DefaultTurnSeconds, false, CrateRate.Normal));
+                new MatchInput(name.Length > 60 ? name[..60] : name, world.Id, bots + 1, 3, 100, settings.DefaultTurnSeconds, false, rate));
             return Results.Ok(new { token });
         });
 

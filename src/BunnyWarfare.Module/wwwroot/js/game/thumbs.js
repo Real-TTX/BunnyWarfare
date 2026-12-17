@@ -1,9 +1,9 @@
-// Level screenshots for the menus: every island is built once in a small hidden stage (the real world modules: ground, sea, sky, plants,
-// houses, a few bunnies from /api/showcase), photographed from a 3/4 angle and kept as a JPEG data URL – in memory and in localStorage
+// The standard maps ship with screenshots. Custom or modified islands are photographed once in a small hidden stage (ground, sea, sky, plants,
+// houses, a few bunnies from /api/showcase), photographed from a 3/4 angle and kept as a WebP data URL – in memory and in localStorage
 // (keyed by the world and a hash of its height map, so an island changed in the administration gets a new picture).
 // One shot after the other, so the menu stays responsive; until a shot is ready, the flat map (maps.js) stands in.
 //
-//   worldShot(worldId) → Promise<string>        the data URL of the screenshot
+//   worldShot(worldId) → Promise<string>        the URL of the screenshot
 //   shotElement(worldId, className?) → element  a box with the flat map that turns into the screenshot when it is ready
 import * as THREE from 'three';
 import { Stage } from './scene.js';
@@ -12,8 +12,15 @@ import { activeParticles, setActiveParticles } from './effects.js';
 import { api, worldTerrain } from './api.js';
 import { mapCanvas } from './maps.js';
 
-const VERSION = 'v2';
-const WIDTH = 640, HEIGHT = 400;
+const VERSION = 'v3';
+// These photographs come from render() below. The terrain is the key, since a custom
+// server can rename any island, replace it, or use a completely different set of ids.
+const bundled = new Set([
+    'Autumn-9jfd0y', 'Desert-14ahean', 'Desert-w049hr', 'Jungle-u0kao6',
+    'Meadow-1oinlc3', 'Meadow-1wo4jif', 'Moon-1vtrdiv', 'Moon-dhshhx',
+    'Snow-1qhpjc8', 'Snow-sfnh79', 'Volcano-7opydj', 'Volcano-paqoau',
+]);
+const WIDTH = 832, HEIGHT = 468;
 const memory = new Map();   // key → Promise<string>
 let stage = null;
 let queue = Promise.resolve();
@@ -53,17 +60,12 @@ function render(dto) {
             b.play?.(['wave', 'cheer', 'idle'][b.id % 3]);
         }
         const w = world.width;
-        // a little haze far away, but the whole island clear
-        if (s.scene.fog) {
-            s.scene.fog.near = w * 2.4;
-            s.scene.fog.far = w * 6;
-        }
         const rig = s.rig;
         rig.yaw = Math.PI * 0.78 + (dto.world.size % 7) * 0.12;
-        rig.pitch = 0.58;
-        rig.distance = Math.max(20, w * 0.95);
+        rig.pitch = 0.54;
+        rig.distance = Math.max(20, w * 0.76);
         rig.maxDistance = 200;
-        rig.focus(new THREE.Vector3(w / 2, dto.world.waterLevel + 0.6, w / 2), true);
+        rig.focus(new THREE.Vector3(w / 2, dto.world.waterLevel + 1.45, w / 2), true);
         // let the plants, the water and the bunnies settle into a pose
         for (let i = 0; i < 8; i++) {
             world.update(1 / 30, 4 + i / 30);
@@ -74,7 +76,7 @@ function render(dto) {
         canvas.width = WIDTH;
         canvas.height = HEIGHT;
         canvas.getContext('2d').drawImage(s.renderer.domElement, 0, 0, WIDTH, HEIGHT);
-        return canvas.toDataURL('image/jpeg', 0.84);
+        return canvas.toDataURL('image/webp', 0.89);
     } finally {
         world.dispose();
     }
@@ -83,9 +85,11 @@ function render(dto) {
 /** The screenshot of a world (cached in memory and in localStorage). */
 export function worldShot(worldId) {
     const id = String(worldId);
-    if (memory.has(id)) return memory.get(id);
-    const job = worldTerrain(worldId).then(terrain => {
-        const key = `bw-shot-${VERSION}-${id}-${hashOf(terrain.heights)}`;
+    return worldTerrain(worldId).then(terrain => {
+        const scene = `${terrain.theme}-${hashOf(terrain.heights)}`;
+        if (bundled.has(scene)) return `img/islands/${scene}.webp`;
+        const key = `bw-shot-${VERSION}-${id}-${scene}`;
+        if (memory.has(key)) return memory.get(key);
         try {
             const stored = localStorage.getItem(key);
             if (stored) return stored;
@@ -109,11 +113,10 @@ export function worldShot(worldId) {
             return url;
         });
         queue = work.catch(() => {});
+        memory.set(key, work);
+        work.catch(() => memory.delete(key));
         return work;
     });
-    job.catch(() => memory.delete(id));
-    memory.set(id, job);
-    return job;
 }
 
 /** A box with the flat map that becomes the screenshot when it is ready (the class is for the layout). */
@@ -130,8 +133,9 @@ export function shotElement(worldId, className = 'shot') {
         img.decoding = 'async';
         img.onload = () => {
             box.classList.remove('is-loading');
-            box.replaceChildren(img);
+            map.replaceWith(img);
         };
+        img.onerror = () => box.classList.remove('is-loading');
         img.src = url;
     }).catch(() => box.classList.remove('is-loading'));
     return box;

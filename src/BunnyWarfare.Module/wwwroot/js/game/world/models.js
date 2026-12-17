@@ -16,7 +16,7 @@ export function grassTuft(base, mid, tip, blades = 7, height = 0.42, seed = 1) {
         const a = (i / blades) * Math.PI * 2 + random() * 0.6;
         const lean = 0.06 + random() * 0.16;
         const h = height * (0.6 + random() * 0.6);
-        const w = 0.03 + random() * 0.02;
+        const w = 0.04 + random() * 0.025;
         const ox = Math.cos(a) * 0.05, oz = Math.sin(a) * 0.05;
         const px = -Math.sin(a) * w, pz = Math.cos(a) * w;
         const tx = ox + Math.cos(a) * lean, tz = oz + Math.sin(a) * lean;
@@ -171,7 +171,7 @@ function trunkWithRoots(random, height, bottom, top, color = '#7a4f2a', dark = '
     return parts;
 }
 
-export function oak(seed, greens = ['#4f9a33', '#5fae3c', '#3f8a2c', '#6dbb45'], fruit = null) {
+export function oak(seed, greens = ['#2f8d4b', '#57ac3c', '#2c8445', '#77b437'], fruit = null) {
     const random = seeded(seed);
     const parts = trunkWithRoots(random, 1.8, 0.22, 0.13);
     // three branches into the crown
@@ -237,13 +237,13 @@ export function pine(seed, snowy) {
     const tiers = 4;
     for (let i = 0; i < tiers; i++) {
         const r = 1.05 - i * 0.22, h = 1.05 - i * 0.12;
-        const cone = jitter(new THREE.ConeGeometry(r, h, 8, 1), 0.06, random);
+        const cone = jitter(new THREE.ConeGeometry(r, h, 9, 3), 0.05, random);
         const base = 1.0 + i * 0.62;
         cone.translate(0, base + h / 2, 0);
-        const green = ['#24543a', '#2c6342', '#33704a', '#3c7d52'][i];
+        const green = ['#215554', '#1d6b63', '#337e77', '#3f9284'][i];
         parts.push(paint(cone, (x, y, z, nx, ny) => {
             // snow lies on the upper half of every tier, ragged at its lower edge
-            if (snowy && ny > 0.3 && y > base + h * (0.42 + Math.sin(x * 11 + z * 7) * 0.12)) return '#f6fbff';
+            if (snowy && ny > 0.3 && y > base + h * (0.24 + Math.sin(x * 11 + z * 7) * 0.14)) return '#f6fbff';
             return ny < 0.1 ? lerpHex(green, '#123020', 0.35) : green;
         }));
     }
@@ -592,7 +592,15 @@ export function iceCrystals(seed) {
 /** A flat floe of ice that drifts on the sea. */
 export function iceFloe(seed) {
     const random = seeded(seed);
-    const g = jitter(new THREE.CylinderGeometry(0.9, 1.0, 0.22, 7, 1), 0.25, random);
+    // Keep the cap centre level; separate centre vertices jittered apart form visible cracks.
+    const g = new THREE.CylinderGeometry(0.9, 1.0, 0.32, 7, 1);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i);
+        const k = 1 + Math.cos(x * 4 + z) * Math.sin(z * 6 + seed) * 0.17;
+        pos.setXYZ(i, x * k, pos.getY(i), z * k);
+    }
+    g.computeVertexNormals();
     g.scale(1, 1, 0.7 + random() * 0.4);
     return paint(g, (x, y, z, nx, ny) => (ny > 0.5 ? '#f4fbff' : '#a9d6ea'));
 }
@@ -1156,14 +1164,24 @@ export function windmillTower() {
     roof.rotateY(Math.PI / 8);
     roof.translate(0, 3.05, 0);
     parts.push(paint(roof, (x, y, z) => (Math.sin(Math.atan2(z, x) * 8) > 0.6 ? '#9a3a22' : '#b8482a')));
+    for (const [radius, y, tone] of [[0.88, 0.19, '#907162'], [0.76, 1.04, '#976242'], [0.65, 1.86, '#976242'], [0.73, 2.58, '#692f25']]) {
+        const trim = new THREE.CylinderGeometry(radius, radius + 0.02, 0.095, 8);
+        trim.rotateY(Math.PI / 8);
+        trim.translate(0, y, 0);
+        parts.push(paint(trim, tone));
+    }
     const door = new THREE.BoxGeometry(0.4, 0.7, 0.06);
     door.translate(0, 0.35, 0.82);
     door.rotateX(-0.11);
     parts.push(paint(door, (x) => (Math.abs(x) < 0.015 ? '#4a2c18' : '#7a4f2a')));
-    for (const y of [1.3, 2.05]) {
-        const win = new THREE.BoxGeometry(0.22, 0.26, 0.05);
-        win.translate(0, y, 0.82 - y * 0.115);
-        parts.push(paint(win, (x, wy) => (Math.abs(x) < 0.012 || Math.abs(wy - y) < 0.012 ? '#f6efe2' : '#2a3a54')));
+    for (const y of [1.42, 2.2]) {
+        for (let i = 0; i < 4; i++) {
+            const glass = new THREE.BoxGeometry(0.2, 0.24, 0.035);
+            const frame = new THREE.BoxGeometry(0.28, 0.32, 0.05);
+            frame.translate(0, y, 0.795 - y * 0.107).rotateY(i * Math.PI / 2);
+            glass.translate(0, y, 0.818 - y * 0.107).rotateY(i * Math.PI / 2);
+            parts.push(paint(frame, '#6e4627'), paint(glass, '#ffc65a'));
+        }
     }
     const hub = new THREE.CylinderGeometry(0.1, 0.12, 0.3, 8);
     hub.rotateX(Math.PI / 2);

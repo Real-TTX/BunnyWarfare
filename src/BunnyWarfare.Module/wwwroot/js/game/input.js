@@ -7,7 +7,7 @@ export class Input {
         this.drag = null;
 
         window.addEventListener('keydown', e => {
-            if (typing(e)) return;
+            if (typing(e) || e.altKey || e.ctrlKey || e.metaKey) return;
             if (!e.repeat) this.held.add(e.code);
             if (handlers.keyDown?.(e.code, e)) e.preventDefault();
         });
@@ -17,11 +17,16 @@ export class Input {
             if (handlers.keyUp?.(e.code, e)) e.preventDefault();
         });
         window.addEventListener('blur', () => {
-            for (const code of [...this.held]) handlers.keyUp?.(code);
+            // Losing focus cancels a held action. A synthetic keyup would fire a charging shot.
             this.held.clear();
+            this.drag = null;
+        });
+        window.addEventListener('focusin', e => {
+            if (typing(e)) this.held.clear();
         });
 
         surface.addEventListener('pointerdown', e => {
+            if (!e.isPrimary || (e.button !== 0 && e.button !== 2)) return;
             surface.setPointerCapture(e.pointerId);
             this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, button: e.button };
         });
@@ -39,7 +44,9 @@ export class Input {
             this.drag = null;
         };
         surface.addEventListener('pointerup', end);
-        surface.addEventListener('pointercancel', () => (this.drag = null));
+        surface.addEventListener('pointercancel', e => {
+            if (this.drag?.id === e.pointerId) this.drag = null;
+        });
         surface.addEventListener('wheel', e => {
             e.preventDefault();
             handlers.zoom?.(e.deltaY);

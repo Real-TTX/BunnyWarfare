@@ -1,4 +1,4 @@
-// The living island behind the menu: a world from /api/showcase with a few bunnies that idle, wave, nibble carrots and hop around,
+// The interactive island preview and the living island in the lobby: a world from /api/showcase with a few bunnies that idle, wave, nibble carrots and hop around,
 // a camera that slowly circles (with an occasional close-up) and now and then a demo carrot that arcs over the island and goes boom.
 // Purely decorative: nothing here is played or sent to the server.
 import * as THREE from 'three';
@@ -25,7 +25,7 @@ export class Showcase {
         this.closeUp = null;
         this.shots = [];
         this.walkers = new Map();
-        this.paused = false;
+        this.manual = false;
     }
 
     get active() {
@@ -55,7 +55,9 @@ export class Showcase {
         this.worldName = dto.world.name;
         const rig = this.stage.rig;
         const w = this.world.width;
-        this.center = new THREE.Vector3(w / 2, Math.max(1.5, dto.world.waterLevel + 2), w / 2);
+        this.center = new THREE.Vector3(w / 2, Math.max(1.5, dto.world.waterLevel + 2, this.world.heightAt(w / 2, w / 2) + 1), w / 2);
+        this.defaultMaxDistance = rig.maxDistance;
+        rig.maxDistance = Math.max(rig.maxDistance, w * 1.6);
         rig.focus(this.center, true);
         rig.distance = Math.min(70, Math.max(22, w * 0.82));
         rig.pitch = 0.46;
@@ -64,7 +66,16 @@ export class Showcase {
         this.nextCut = rand(12, 18);
         this.nextShot = rand(4, 7);
         this.nextMood = 1.5;
-        for (const b of this.world.bunnies.values()) b.play?.('idle');
+        for (const b of this.world.bunnies.values()) {
+            b.showLabel(false);
+            b.labelHidden = true;
+            b.play?.('idle');
+        }
+    }
+
+    takeControl() {
+        this.manual = true;
+        this.closeUp = null;
     }
 
     /** Forgets the island (a match builds its own); the next show() makes a new one. */
@@ -72,7 +83,12 @@ export class Showcase {
         for (const s of this.shots) s.mesh.removeFromParent();
         this.shots = [];
         this.walkers.clear();
-        this.world?.dispose();
+        if (this.world) {
+            const rig = this.stage.rig;
+            rig.maxDistance = this.defaultMaxDistance;
+            rig.manualPitch = rig.manualZoom = this.manual = false;
+            this.world.dispose();
+        }
         this.world = null;
         this.worldId = null;
         this.worldName = null;
@@ -228,7 +244,8 @@ export class Showcase {
         this.time += dt;
         this.nextMood -= dt;
         this.nextShot -= dt;
-        this.nextCut -= dt;
+        const steady = this.manual || document.documentElement.classList.contains('reduce-motion');
+        if (!steady) this.nextCut -= dt;
         if (this.nextMood <= 0) {
             this.nextMood = rand(1.2, 3);
             this.mood();
@@ -242,7 +259,7 @@ export class Showcase {
         this.flyShots(dt);
 
         // the menu turns the camera itself, frame by frame: the rig keeps no turning of its own, which would carry over into a match and pull the aim to the left
-        rig.yaw += dt * (this.closeUp ? 0.12 : 0.045);
+        if (!steady) rig.yaw += dt * (this.closeUp ? 0.12 : 0.045);
         const focus = this.closeUp ? this.closeUp.position.clone().add(new THREE.Vector3(0, 0.8, 0)) : this.center;
         rig.focus(focus);
         world.update(dt, time);

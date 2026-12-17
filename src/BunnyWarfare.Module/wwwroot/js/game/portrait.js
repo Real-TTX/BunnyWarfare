@@ -7,6 +7,7 @@
 // A real Bunny is drawn for both: one shared offscreen renderer for all portraits, one renderer per preview (at most one open at a time).
 import * as THREE from 'three';
 import { Bunny } from './bunny.js';
+import { softDot } from './fx/shapes.js';
 
 export function lookOf(source) {
     return {
@@ -23,12 +24,12 @@ export function lookOf(source) {
 function studio(transparent = true) {
     const scene = new THREE.Scene();
     if (!transparent) scene.background = new THREE.Color(0xf6ead2);
-    scene.add(new THREE.HemisphereLight(0xfff6e6, 0x8a7a66, 1.6));
-    const key = new THREE.DirectionalLight(0xffffff, 2.4);
-    key.position.set(1.6, 2.6, 2.4);
+    scene.add(new THREE.HemisphereLight(0xf1edff, 0xa39ab8, 1.28));
+    const key = new THREE.DirectionalLight(0xffebcc, 2.92);
+    key.position.set(-1.6, 2.1, 2.4);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xbfd8ff, 1.2);
-    rim.position.set(-2, 1.6, -1.5);
+    const rim = new THREE.DirectionalLight(0xbadfff, 2.2);
+    rim.position.set(2, 1.15, -1.8);
     scene.add(rim);
     return scene;
 }
@@ -47,6 +48,7 @@ function makeBunny(look, yaw = 0.32) {
 
 /** Brings a portrait bunny into a calm, friendly pose that looks at the camera (the springs settle, no blink). */
 function settle(bunny, renderer, scene, camera) {
+    bunny.clock = 0;
     bunny.blinkIn = 1e9;
     renderer.render(scene, camera); // the head records where the camera is
     for (let i = 0; i < 40; i++) {
@@ -68,9 +70,9 @@ function sharedStudio() {
     renderer.toneMappingExposure = 1.05;
     renderer.setClearColor(0x000000, 0);
     const scene = studio(true);
-    const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 20);
-    camera.position.set(0.42, 1.16, 2.35);
-    camera.lookAt(0, 1.04, 0);
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
+    camera.position.set(0.22, 1.18, 2.46);
+    camera.lookAt(0, 1.015, 0);
     shared = { renderer, scene, camera };
     return shared;
 }
@@ -102,16 +104,15 @@ function renderPortrait(look, size) {
     renderer.setSize(px, px, false);
     const bunny = makeBunny(look);
     scene.add(bunny.root);
-    settle(bunny, renderer, scene, camera);
-    renderer.render(scene, camera);
-    const shot = renderer.domElement;
-
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = px;
-    const c = canvas.getContext('2d');
-    drawFrame(c, px, look, shot);
-    scene.remove(bunny.root);
-    bunny.dispose();
+    try {
+        settle(bunny, renderer, scene, camera);
+        renderer.render(scene, camera);
+        drawFrame(canvas.getContext('2d'), px, look, renderer.domElement);
+    } finally {
+        bunny.dispose();
+    }
     if (px !== size) {
         const small = document.createElement('canvas');
         small.width = small.height = size;
@@ -139,7 +140,7 @@ function fallbackPortrait(look, size) {
 
 // ---------------------------------------------------------------- frames (canvas 2D): background, the bunny, the band, decorations
 
-const INK = '#2a1a0e';
+const INK = '#14243d';
 
 function rounded(c, x, y, w, h, r) {
     c.beginPath();
@@ -208,11 +209,10 @@ const FRAMES = {
             c.fill('evenodd');
         },
         top: (c, s, b) => {
-            const rnd = seeded(7);
             for (let i = 0; i < 9; i++) {
-                const a = rnd() * Math.PI * 2;
+                const a = (i + 0.2) / 9 * Math.PI * 2;
                 const { x, y } = onBand(s, b, a);
-                flower(c, x, y, s * 0.028, ['#ffffff', '#ffd23a', '#ff8fb8', '#9fd8ff'][i % 4]);
+                flower(c, x, y, s * 0.024, ['#ffffff', '#ffd23a', '#ff8fb8', '#9fd8ff'][i % 4]);
             }
         },
     },
@@ -265,10 +265,10 @@ const FRAMES = {
             // leaves on top of the frame
             for (const [dx, a, col] of [[-0.06, -0.5, '#3f9a24'], [0, 0, '#5fb83a'], [0.06, 0.5, '#3f9a24']]) {
                 c.save();
-                c.translate(s * (0.5 + dx), s * 0.06);
+                c.translate(s * (0.5 + dx), s * 0.085);
                 c.rotate(a);
                 c.beginPath();
-                c.ellipse(0, -s * 0.07, s * 0.035, s * 0.09, 0, 0, Math.PI * 2);
+                c.ellipse(0, -s * 0.026, s * 0.024, s * 0.046, 0, 0, Math.PI * 2);
                 c.fillStyle = col;
                 c.fill();
                 c.lineWidth = s * 0.012;
@@ -298,7 +298,7 @@ const FRAMES = {
             c.fill('evenodd');
         },
         top: (c, s, b) => {
-            // icicles under the bottom edge
+            // Icicles hang from the upper rim.
             c.fillStyle = '#e8f6ff';
             c.strokeStyle = INK;
             c.lineWidth = s * 0.01;
@@ -306,9 +306,9 @@ const FRAMES = {
                 const x = s * (0.22 + i * 0.11);
                 const len = s * (0.04 + ((i * 37) % 5) * 0.012);
                 c.beginPath();
-                c.moveTo(x - s * 0.02, s - b * 0.45);
-                c.lineTo(x + s * 0.02, s - b * 0.45);
-                c.lineTo(x, s - b * 0.45 + len);
+                c.moveTo(x - s * 0.02, b * 0.42);
+                c.lineTo(x + s * 0.02, b * 0.42);
+                c.lineTo(x, b * 0.42 + len);
                 c.closePath();
                 c.fill();
                 c.stroke();
@@ -338,12 +338,12 @@ const FRAMES = {
             c.fill('evenodd');
         },
         top: (c, s, b) => {
-            // flames licking up the sides and over the top
+            // Flames lick up the sides and along the lower edge.
             const rnd = seeded(5);
             for (let i = 0; i < 16; i++) {
                 const a = (i / 16) * Math.PI * 2;
                 const { x, y, nx, ny } = onBand(s, b, a);
-                const h = s * (0.05 + rnd() * 0.06) * (ny < 0 ? 1.3 : 0.8);
+                const h = s * (0.05 + rnd() * 0.05) * (ny < 0 ? 0.38 : 0.89);
                 flame(c, x, y, nx, ny, h, s);
             }
         },
@@ -416,8 +416,9 @@ const FRAMES = {
         band: (c, s) => metal(c, s, ['#fff2a8', '#d39a1c', '#ffe27a', '#a8700c']),
         top: (c, s, b) => {
             laurel(c, s, b);
-            for (const [x, y, col] of [[b * 0.5, b * 0.5, '#e8243c'], [s - b * 0.5, b * 0.5, '#2f7cff'], [b * 0.5, s - b * 0.5, '#28c76f'], [s - b * 0.5, s - b * 0.5, '#b44bff']]) gem(c, x, y, b * 0.42, col);
-            gem(c, s / 2, b * 0.5, b * 0.5, '#e8243c');
+            const colors = ['#b44bff', '#28c76f', '#e8243c', '#2f7cff'];
+            corners(s, b).forEach(({ x, y }, i) => gem(c, x, y, b * 0.42, colors[i]));
+            gem(c, s / 2, b * 0.52, b * 0.4, '#e8243c');
             shine(c, s);
         },
     },
@@ -447,7 +448,7 @@ function metal(c, s, stops) {
 }
 
 function rivets(c, s, b, color) {
-    for (const [x, y] of [[b * 0.5, b * 0.5], [s - b * 0.5, b * 0.5], [b * 0.5, s - b * 0.5], [s - b * 0.5, s - b * 0.5]]) {
+    for (const { x, y } of corners(s, b)) {
         c.beginPath();
         c.arc(x, y, b * 0.22, 0, Math.PI * 2);
         c.fillStyle = color;
@@ -536,7 +537,7 @@ function cloud(c, x, y, r) {
 
 function flame(c, x, y, nx, ny, h, s) {
     // a flame pointing outwards and up
-    const ux = nx * 0.5, uy = ny * 0.5 - 0.85;
+    const ux = -nx * 0.4, uy = ny * 0.5 - 0.85;
     const len = Math.hypot(ux, uy);
     const dx = ux / len, dy = uy / len;
     const w = h * 0.45;
@@ -558,10 +559,20 @@ function flame(c, x, y, nx, ny, h, s) {
 
 /** A point in the middle of the band at angle a (0 = right, going down), with the outward normal. */
 function onBand(s, b, a) {
-    const half = s / 2 - b / 2;
+    const half = s / 2 - b * 0.55;
     const cx = Math.cos(a), cy = Math.sin(a);
-    const k = 1 / Math.max(Math.abs(cx), Math.abs(cy));
-    return { x: s / 2 + cx * k * half, y: s / 2 + cy * k * half, nx: Math.abs(cx) > Math.abs(cy) ? Math.sign(cx) : 0, ny: Math.abs(cy) >= Math.abs(cx) ? Math.sign(cy) : 0 };
+    // Project the point onto the curved corner when it lies beyond a straight edge.
+    const radius = s * 0.16, extent = half - radius;
+    const k = half / Math.max(Math.abs(cx), Math.abs(cy));
+    const x = THREE.MathUtils.clamp(cx * k, -extent, extent);
+    const y = THREE.MathUtils.clamp(cy * k, -extent, extent);
+    const length = Math.hypot(cx * k - x, cy * k - y);
+    const nx = (cx * k - x) / length, ny = (cy * k - y) / length;
+    return { x: s / 2 + x + nx * radius, y: s / 2 + y + ny * radius, nx, ny };
+}
+
+function corners(s, b) {
+    return [1, 3, 5, 7].map(i => onBand(s, b, i * Math.PI / 4));
 }
 
 function drawFrame(c, s, look, shot) {
@@ -629,7 +640,7 @@ function pathRounded(p, x, y, w, h, r) {
 }
 
 function hexA(hex, alpha) {
-    const c = new THREE.Color(hex);
+    const c = new THREE.Color(hex).convertLinearToSRGB();
     return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${alpha})`;
 }
 
@@ -648,20 +659,26 @@ export class BunnyPreview {
         canvas.style.width = '100%';
         canvas.style.height = '100%';
         canvas.style.display = 'block';
+        canvas.style.cursor = 'grab';
+        canvas.style.touchAction = 'none';
         container.appendChild(canvas);
         this.scene = studio(true);
         // a soft round shadow on the floor
-        const floor = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), new THREE.MeshBasicMaterial({ color: 0x2a1a0e, transparent: true, opacity: 0.18, depthWrite: false }));
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.98), new THREE.MeshBasicMaterial({
+            map: softDot(), color: 0x14243d, transparent: true, opacity: 0.26, depthWrite: false,
+        }));
         floor.rotation.x = -Math.PI / 2;
         floor.position.y = 0.005;
         this.scene.add(floor);
         this.floor = floor;
         this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 30);
-        this.camera.position.set(0, 1.25, 4.1);
-        this.camera.lookAt(0, 0.85, 0);
+        this.camera.position.set(0, 1.47, 4.1);
+        this.camera.lookAt(0, 0.9, 0);
         this.bunny = null;
         this.look = null;
         this.turn = 0;
+        this.yaw = 0;
+        this.spinPause = 0;
         this.backToIdle = 0;
         this.last = performance.now();
         this.resize();
@@ -670,16 +687,22 @@ export class BunnyPreview {
         // drag to turn the bunny
         this.drag = null;
         canvas.addEventListener('pointerdown', e => {
-            this.drag = e.clientX;
+            if (!e.isPrimary || e.button !== 0) return;
+            this.drag = { id: e.pointerId, x: e.clientX };
             canvas.setPointerCapture(e.pointerId);
+            canvas.style.cursor = 'grabbing';
         });
         canvas.addEventListener('pointermove', e => {
-            if (this.drag === null) return;
-            this.turn += (e.clientX - this.drag) * 0.012;
-            this.drag = e.clientX;
-            this.spinPause = 2;
+            if (e.pointerId !== this.drag?.id) return;
+            this.yaw += (e.clientX - this.drag.x) * Math.PI * 2 / Math.max(140, canvas.clientWidth);
+            this.drag.x = e.clientX;
         });
-        canvas.addEventListener('pointerup', () => (this.drag = null));
+        canvas.addEventListener('lostpointercapture', e => {
+            if (e.pointerId !== this.drag?.id) return;
+            this.drag = null;
+            this.spinPause = 2.5;
+            canvas.style.cursor = 'grab';
+        });
         this.frame = this.frame.bind(this);
         this.raf = requestAnimationFrame(this.frame);
     }
@@ -688,6 +711,7 @@ export class BunnyPreview {
         const w = this.container.clientWidth || 240, h = this.container.clientHeight || 260;
         this.renderer.setSize(w, h, false);
         this.camera.aspect = w / h;
+        this.camera.zoom = Math.min(1, this.camera.aspect / 0.68);
         this.camera.updateProjectionMatrix();
     }
 
@@ -723,10 +747,20 @@ export class BunnyPreview {
                 if (this.backToIdle <= 0) b.play('idle');
             }
             if (this.spinPause > 0) this.spinPause -= dt;
-            else this.turn += dt * 0.45;
-            // turns slowly, but faces the front more often than the back
-            b.yaw = b.goalYaw = Math.sin(this.turn) * 0.8;
+            else if (!this.drag) {
+                this.turn += dt * 0.5;
+                // After a full inspection return to the front by the shorter route.
+                const delta = Math.sin(this.turn) * 0.72 - this.yaw;
+                this.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 3.4));
+            }
+            b.yaw = b.goalYaw = this.yaw;
             b.update(dt, now / 1000);
+            const lift = Math.max(0, b.model.position.y + 0.5);
+            this.floor.material.opacity = 0.26 / (1 + lift * 3);
+            this.floor.scale.setScalar(1 - lift * 0.35);
+            // Make room for the ears at the top of a celebratory hop.
+            const distance = this.backToIdle > 0 && b.anim === 'cheer' ? 5.2 : 4.1;
+            this.camera.position.z += (distance - this.camera.position.z) * (1 - Math.exp(-dt * (distance > 5 ? 19 : 6)));
         }
         this.renderer.render(this.scene, this.camera);
     }

@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { GLSL_NOISE } from './util.js';
 
 const STYLES = {
-    Meadow: { shallow: '#5fd6c8', deep: '#1f6fa6', far: '#2b7cb5', foam: '#ffffff', sky: '#bfe4fb', opacity: 0.86 },
-    Snow: { shallow: '#7fb9c9', deep: '#24526f', far: '#33607c', foam: '#f2fbff', sky: '#dfecf6', opacity: 0.9 },
-    Desert: { shallow: '#5ef0dc', deep: '#1a8aa5', far: '#2894ae', foam: '#ffffff', sky: '#f6e3bb', opacity: 0.84 },
-    Autumn: { shallow: '#6ac2b4', deep: '#245e7a', far: '#336a86', foam: '#fff6e6', sky: '#f2d8b0', opacity: 0.88 },
-    Jungle: { shallow: '#4fd8a8', deep: '#14685e', far: '#1f7a70', foam: '#f2fff8', sky: '#cfeedd', opacity: 0.86 },
+    Meadow: { shallow: '#5cfbd8', deep: '#1686b8', far: '#328cb6', foam: '#eeffff', sky: '#bfe4fb', opacity: 0.96 },
+    Snow: { shallow: '#82ecff', deep: '#215c92', far: '#447aa1', foam: '#f2fbff', sky: '#dfecf6', opacity: 0.95 },
+    Desert: { shallow: '#64ffdc', deep: '#0b94ac', far: '#2894ae', foam: '#fffdda', sky: '#f6e3bb', opacity: 0.96 },
+    Autumn: { shallow: '#75e9d1', deep: '#28789d', far: '#447a96', foam: '#fff6e6', sky: '#f2d8b0', opacity: 0.95 },
+    Jungle: { shallow: '#52f7c5', deep: '#108792', far: '#1f8390', foam: '#f2fff8', sky: '#cfeedd', opacity: 0.96 },
 };
 
 /**
@@ -45,18 +45,22 @@ export function lavaMaterial(uniforms, pool = false) {
                 vec2 flow = vec2(t * 0.05, t * 0.03);
                 float warp = bwFbm(p * 0.09 + flow * 0.5);
                 // big slow rivers of molten rock between dark crust; the crust breaks into plates of different sizes
-                float river = smoothstep(0.42, 0.62, bwFbm(p * 0.05 + warp * 1.2 - flow * 0.6));
-                vec3 v = bwVoronoi(p * (0.35 + 0.25 * warp) + flow + warp * 2.4);
-                float crack = smoothstep(0.07 + 0.08 * river, 0.0, v.y - v.x);
+                float river = smoothstep(0.38, 0.7, bwFbm(p * 0.05 + warp * 0.8 - flow * 0.6));
+                vec3 v = bwVoronoi(p * 0.34 + flow + warp * 1.1);
+                float gap = v.y - v.x;
+                float blur = min(0.3, fwidth(gap));
+                float crack = 1.0 - smoothstep(0.02 - blur, 0.07 + 0.08 * river + blur, gap);
                 float heat = bwFbm(p * 0.21 - flow * 2.0);
-                vec3 crust = mix(vec3(0.05, 0.022, 0.02), vec3(0.16, 0.05, 0.03), heat) * (0.7 + 0.6 * v.z);
-                vec3 hot = mix(vec3(1.4, 0.36, 0.05), vec3(1.7, 0.95, 0.3), smoothstep(0.45, 0.95, heat));
-                float glow = max(crack * (0.35 + 0.5 * river), river * smoothstep(0.45, 0.85, heat) * 0.85) * (0.82 + 0.18 * sin(t * 2.2 + heat * 11.0));
-                glow = max(glow, uPool * 0.45);
-                vec3 col = mix(crust, hot, glow);
+                vec3 crust = mix(vec3(0.065, 0.026, 0.064), vec3(0.18, 0.045, 0.038), heat) * (0.7 + 0.6 * v.z);
+                float glow = max(crack * (0.42 + 0.55 * river), river * smoothstep(0.28, 0.8, heat)) * (0.9 + 0.1 * sin(t * 2.2 + heat * 11.0));
+                glow = max(glow, uPool * 0.6);
+                vec3 col = mix(crust, vec3(1.35, 0.068, 0.009), smoothstep(0.03, 0.48, glow));
+                col = mix(col, vec3(2.2, 0.96, 0.15), smoothstep(0.45, 1.0, glow));
+                col += vec3(0.34, 0.024, 0.0) * (1.0 - smoothstep(0.0, 0.3, gap));
                 vec3 b = bwVoronoi(p * 1.8 + vec2(0.0, t * 0.15));
-                float pop = smoothstep(0.12, 0.04, b.x) * step(0.96, fract(b.z * 13.0 + t * 0.25)) * river;
+                float pop = (1.0 - smoothstep(0.04, 0.12, b.x)) * step(0.96, fract(b.z * 13.0 + t * 0.25)) * river;
                 col = mix(col, vec3(1.9, 1.3, 0.55), pop);
+                col = mix(col, vec3(0.51, 0.094, 0.069), smoothstep(24.0, 110.0, length(vW - cameraPosition)) * 0.84);
                 gl_FragColor = vec4(col, 1.0);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
@@ -202,6 +206,7 @@ export class Water {
             uWind: uniforms.uWind,
             uLevel: { value: data.waterLevel },
             uHeights: { value: this.heights.texture },
+            uTexel: { value: 1 / data.size },
             uMapWidth: { value: W },
             uSun: { value: sunDirection.clone().normalize() },
             uShallow: { value: new THREE.Color(style.shallow) },
@@ -252,6 +257,7 @@ export class Water {
                 uniform float uTime;
                 uniform float uLevel;
                 uniform sampler2D uHeights;
+                uniform float uTexel;
                 uniform float uMapWidth;
                 uniform vec3 uSun;
                 uniform vec3 uShallow, uDeep, uFar, uFoam, uSky;
@@ -260,48 +266,55 @@ export class Water {
                 varying vec3 vNormalW;
                 ${GLSL_NOISE}
                 float groundAt(vec2 p) {
-                    vec2 uv = p / uMapWidth;
-                    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
-                        // outside the map: the sea floor sinks away from the border
-                        vec2 q = clamp(uv, 0.0, 1.0);
-                        float edge = texture2D(uHeights, q).r;
-                        float out_ = length((uv - q) * uMapWidth);
-                        return mix(edge, uLevel - 5.5, smoothstep(0.0, 22.0, out_));
-                    }
-                    return texture2D(uHeights, uv).r;
+                    // The corners of the terrain grid are the centres of the corner texels.
+                    vec2 q = clamp(p, 0.0, uMapWidth);
+                    vec2 uv = (q / uMapWidth) * (1.0 - uTexel) + 0.5 * uTexel;
+                    float floorY = texture2D(uHeights, uv).r;
+                    return mix(floorY, uLevel - 5.5, smoothstep(0.0, 22.0, length(p - q)));
                 }
                 void main() {
-                    float depth = uLevel - groundAt(vWorld.xz);
-                    vec3 n = normalize(vNormalW + vec3(bwNoise(vWorld.xz * 1.7 + uTime * 0.6) - 0.5, 0.0, bwNoise(vWorld.zx * 1.9 - uTime * 0.5) - 0.5) * 0.16);
+                    vec2 p = vWorld.xz;
+                    float depth = vWorld.y - groundAt(p);
+                    float breakup = bwNoise(p * 1.5 + uTime * 0.32);
+                    float ripple = bwNoise(vec2(p.x * 1.45 + p.y * 0.55, p.y * 2.3) - uTime * 0.45);
+                    vec3 n = normalize(vNormalW + vec3(breakup - 0.5, 0.0, ripple - 0.5) * 0.13);
                     vec3 view = normalize(cameraPosition - vWorld);
                     float distance = length(cameraPosition.xz - vWorld.xz);
 
-                    vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 3.2, depth));
-                    col = mix(col, uFar, smoothstep(uMapWidth * 0.8, uMapWidth * 2.5, distance) * 0.6);
-                    // caustics-like light ripples in the shallows
-                    float ripple = bwNoise(vWorld.xz * 2.2 + vec2(uTime * 0.35, uTime * 0.21)) * bwNoise(vWorld.xz * 2.9 - vec2(uTime * 0.28, 0.0));
-                    col += vec3(0.55, 0.75, 0.7) * smoothstep(0.35, 0.6, ripple) * (1.0 - smoothstep(0.2, 2.0, depth)) * 0.35;
-
-                    // fresnel towards the sky, sun glint
-                    float fresnel = pow(1.0 - max(dot(n, view), 0.0), 4.0);
-                    col = mix(col, uSky, fresnel * 0.55);
+                    // Broad bands of colour from the reef to open sea, with short, broken glints.
+                    float drift = bwNoise(p * 0.16 + uTime * 0.055);
+                    float bank = smoothstep(0.12, 3.7, depth + drift * 0.85);
+                    vec3 col = mix(uShallow, uDeep, bank);
+                    col = mix(col, uFar, smoothstep(uMapWidth * 0.65, uMapWidth * 2.2, distance));
+                    col *= 0.87 + 0.22 * smoothstep(0.37, 0.57, drift);
+                    float visible = 1.0 - smoothstep(0.075, 0.4, length(fwidth(p)));
+                    float fresnel = pow(clamp(1.0 - vNormalW.y * view.y, 0.0, 1.0), 3.0);
+                    col = mix(col, uSky, fresnel * 0.48);
                     vec3 h = normalize(uSun + view);
-                    float spec = pow(max(dot(n, h), 0.0), 180.0);
-                    col += vec3(1.0, 0.95, 0.8) * spec * 1.6;
+                    float spec = pow(max(dot(n, h), 0.0), 108.0);
+                    float glint = smoothstep(0.8, 0.94, ripple * 0.72 + breakup * 0.28);
+                    col += vec3(0.92, 0.98, 1.0) * (glint * 0.2 + spec * (0.22 + glint * 1.55)) * visible;
 
-                    // foam: a bright rim at the coast and bands that roll towards it
-                    float wobble = bwNoise(vWorld.xz * 0.9 + uTime * 0.2);
-                    float rim = 1.0 - smoothstep(0.0, 0.16 + wobble * 0.12, depth);
-                    float bands = smoothstep(0.86, 0.97, fract(depth * 3.0 - uTime * 0.32 + wobble * 0.6)) * (1.0 - smoothstep(0.05, 0.45, depth));
-                    float breakup = smoothstep(0.45, 0.75, bwNoise(vWorld.xz * 4.5 + uTime * 0.4));
-                    float foam = max(rim, bands * breakup * 0.7);
-                    col = mix(col, uFoam, foam * 0.9);
+                    // Follow the moving waterline. Filter the rolling ribbons by screen size so
+                    // they stay readable from the map view without flickering on steep cliffs.
+                    vec2 shoreSlope = vec2(dFdx(depth), dFdy(depth)) /
+                        max(vec2(0.001), vec2(length(dFdx(p)), length(dFdy(p))));
+                    float grade = clamp(length(shoreSlope), 0.16, 1.4);
+                    float surf = smoothstep(0.14, 0.63, grade);
+                    float shore = depth + 0.14 * grade * (breakup - 0.5);
+                    float aa = clamp(fwidth(depth) * 0.68, 0.015, 0.12);
+                    float rim = 1.0 - smoothstep(0.11 * grade - aa, 0.17 * grade + aa, shore);
+                    float roll = abs(fract(shore * 1.45 + uTime * 0.24 + drift * 0.76) - 0.5);
+                    float crest = 1.0 - smoothstep(0.027, 0.082 + aa, roll);
+                    float foam = max(rim * (0.54 + 0.46 * surf),
+                        crest * surf * smoothstep(0.21, 0.52, breakup) * (1.0 - smoothstep(0.3, 1.45, depth)));
+                    col = mix(col, uFoam * 1.8, foam);
 
-                    float alpha = mix(0.38, uOpacity, smoothstep(0.0, 2.2, depth));
-                    alpha = max(alpha, foam * 0.95);
+                    float alpha = mix(0.55, uOpacity, smoothstep(0.0, 1.9, depth));
+                    alpha = max(alpha, foam);
                     alpha = mix(alpha, 1.0, smoothstep(uMapWidth, uMapWidth * 2.0, distance));
                     // the water ends softly at the coast
-                    alpha *= smoothstep(-0.05, 0.03, depth + foam * 0.05);
+                    alpha *= smoothstep(-0.21, -0.02, depth);
                     gl_FragColor = vec4(col, alpha);
                     #include <tonemapping_fragment>
                     #include <colorspace_fragment>

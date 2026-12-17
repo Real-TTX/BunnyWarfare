@@ -5,6 +5,7 @@ import { TerrainData, TerrainMesh, SkirtMesh, createGroundMaterial, decodeHeight
 import { Bunny, TurnMarker } from './bunny.js';
 import { Particles, Effects } from './effects.js';
 import { Water } from './world/water.js';
+import { horizon } from './world/horizon.js';
 import { Vegetation } from './world/vegetation.js';
 import { Life } from './world/life.js';
 import { Crates } from './world/crates.js';
@@ -35,8 +36,10 @@ export class World {
         this.groundMaterial = createGroundMaterial(w.theme, w.waterLevel, this.data.top);
         this.terrain = new TerrainMesh(this.data, w.theme, this.groundMaterial);
         this.group.add(this.terrain.mesh);
-        this.skirt = new SkirtMesh(this.data, w.theme, this.groundMaterial, seed ^ 0x51ed);
+        this.skirt = new SkirtMesh(this.data, w.theme, this.groundMaterial);
         this.group.add(this.skirt.mesh);
+        this.horizon = horizon(this.data, w.theme, seed ^ 0x51ed);
+        this.group.add(this.horizon);
 
         this.water = new Water(this.data, w.theme, this.uniforms, stage.sunDirection, this.skirt.reach);
         this.group.add(this.water.group);
@@ -44,6 +47,7 @@ export class World {
 
         this.vegetation = new Vegetation(this.data, w.theme, game.bunnies ?? [], this.uniforms, seed);
         this.group.add(this.vegetation.group);
+        this.terrain.shadeProps(this.vegetation.layers);
         this.life = new Life(this.data, w.theme, this.uniforms, seed ^ 0x2a2a, stage.scene);
         this.group.add(this.life.group);
         // smoke from the chimneys and the volcano, spray at the waterfall
@@ -105,6 +109,7 @@ export class World {
         this.water.crater(region);
         // plants and props in the blast are gone, those at the rim sink onto the new ground
         this.vegetation.crater(x, z, radius);
+        this.terrain.shadeProps(this.vegetation.layers);
         // graves and the dead follow the ground
         for (const b of this.bunnies.values()) {
             if (!b.alive && b.grave?.visible) b.snap(b.position.x, this.heightAt(b.position.x, b.position.z), b.position.z);
@@ -116,7 +121,8 @@ export class World {
         this.uniforms.uTime.value = time;
         this.uniforms.uWind.value.lerp(this.windGoal, 1 - Math.exp(-dt * 0.8));
         for (const b of this.bunnies.values()) b.update(dt, time);
-        this.vegetation.update(dt, this.uniforms.uWind.value, this.bunnies.values());
+        this.terrain.shadeBunnies(this.bunnies);
+        this.vegetation.update(dt, this.uniforms.uWind.value, this.bunnies.values(), this.marker.bunny);
         this.marker.update(dt);
         this.crates.update(dt, time);
         this.particles.update(dt);
@@ -131,6 +137,8 @@ export class World {
         this.crates.dispose();
         this.terrain.dispose();
         this.skirt.dispose();
+        this.horizon.geometry.dispose();
+        this.horizon.material.dispose();
         this.water.dispose();
         this.vegetation.dispose();
         this.life.dispose();

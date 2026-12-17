@@ -47,7 +47,7 @@ the result computes it in the room (from the player's progress when they took th
 
 ## Supply crates
 
-The match option `crateRate` (`RoomDto.crateRate` 0 off, 1 rare, 2 normal, 3 often; `crateRateName` "Aus" / "Selten" / "Normal" / "Oft"; quick matches: normal).
+The match option `crateRate` (`RoomDto.crateRate` 0 off, 1 rare, 2 normal, 3 often; `crateRateName` "Aus" / "Selten" / "Normal" / "Oft"; quick matches default to normal).
 At the start of every turn from turn 2 a crate may fall (rare 20 %, normal 35 %, often 60 % per turn; certain after 5 / 4 / 3 turns without one; at most 3 on the island)
 onto a free land spot (not steep, ≥ 2.5 m from bunnies and crates). `CrateDto { id, x, y, z, look }` (the bottom of the crate) is in `GameDto.crates` and `TurnUpdateDto.crates`;
 `look` is `weapon` | `health` | `support`, the content stays secret (`BunnyWarfare.Core/Game/Crates.cs`):
@@ -107,10 +107,12 @@ the app is too old. Offline `BunnyWarfare.Local` answers the same paths with the
 | GET | `/worlds/{id}/terrain` | | `WorldDto` (height map for previews) |
 | GET | `/matches` | `q, status (lobby\|running\|mine), page` | `{ items[{ token, name, worldName, theme, hostName, status, maxTeams, seats, bunniesPerTeam, turnSeconds, createDate, isMine }], matching, total }` |
 | POST | `/matches` | `{ name, worldId, maxTeams, bunniesPerTeam, bunnyHealth, turnSeconds, isPublic, crateRate }` (crateRate 0–3, default 2) | `{ token }` |
-| POST | `/matches/quick` | `{ worldId?, bots, level }` | `{ token }` (the app joins, adds the bots and starts) |
+| POST | `/matches/quick` | `{ worldId?, bots, level, crateRate? }` | `{ token }` (the app joins, adds the bots and starts) |
 | GET | `/leaderboard` | `q, sort (rank\|level\|name\|games\|kills\|damage), dir, page` | `{ items[] (with level, fur, outfit, face, frame), matching, total }` — accounts only, no guests |
 | GET/PUT | `/profile` | `{ teamName, teamColor }` (offline also `displayName`) | `{ displayName, isGuest, teamName, teamColor, fur, outfit, face, frame, level, xp, xpAtLevel, xpForNext, maxLevel, stats, wardrobe[{ kind, name, items[{ key, name, unlocked, requirement, wild, level }] }], colors[] }` |
 | PUT | `/profile/look` | `{ fur, outfit, face, frame }` | the profile; `400` when an item is unknown or still locked (`field` = the kind) |
+
+Inseltour creates a private match with `POST /matches`, then uses the regular lobby commands to add bots and start. In all matches with exactly one human team that team goes first. Other matches choose a random starting team. The client stores only the best star count per stage locally, keyed by server and player. This record never grants XP or server-side rewards.
 
 Requests without a sign-in get `401`. The admin pages (`/Admin/BunnyWarfare/...`, inside MatGame's admin shell) are for MatGame's administrators.
 

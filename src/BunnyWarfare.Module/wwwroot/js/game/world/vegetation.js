@@ -146,6 +146,58 @@ class Scatter {
 
 const item = (p, random, s, extra = {}) => ({ x: p.x, y: p.y + (extra.dy ?? 0), z: p.z, rot: random() * Math.PI * 2, s, ...extra });
 
+function meadowGrass(uniforms) {
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    material.onBeforeCompile = shader => {
+        // grassTuft points both sides towards the sky. Three normally flips the back side
+        // down, leaving half of each clump almost black when viewed from above.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `
+            #include <normal_fragment_begin>
+            normal *= faceDirection;`);
+    };
+    return windify(material, uniforms, 0.55);
+}
+
+function canopy(uniforms) {
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    material.onBeforeCompile = shader => {
+        // Soft transmitted light along the leaf edges, particularly where crowns overlap.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+            #include <emissivemap_fragment>
+            float fringe = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+            totalEmissiveRadiance += (diffuseColor.rgb * 0.45 + vec3(0.034, 0.045, 0.014)) * fringe * fringe;`);
+    };
+    return windify(material, uniforms, 0.016);
+}
+
+// Decorations have no gameplay collision. Keep the active bunny visible through a nearby
+// tree or roof by cutting out just the foreground pixels around it. Screen-space stippling
+// feathers the edge while keeping opaque depth, batching and shadows intact.
+function revealBunny(material, focus) {
+    const compile = material.onBeforeCompile;
+    const key = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => `${key}-reveal`;
+    material.onBeforeCompile = (shader, renderer) => {
+        compile?.(shader, renderer);
+        shader.uniforms.uBunnyFocus = focus;
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform vec4 uBunnyFocus;')
+            .replace('#include <clipping_planes_fragment>', `
+                #include <clipping_planes_fragment>
+                if (uBunnyFocus.w > 0.0) {
+                    vec3 target = (viewMatrix * uBunnyFocus).xyz;
+                    if (target.z < -0.1 && vViewPosition.z < -target.z + 0.12) {
+                        vec2 delta = target.xy - vViewPosition.xy * (target.z / vViewPosition.z);
+                        delta.y *= 0.85;
+                        float radius = max(1.0, -target.z * 0.036);
+                        float mask = smoothstep(0.82, 1.49, length(delta) / radius);
+                        float threshold = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
+                        if (mask < threshold) discard;
+                    }
+                }`);
+    };
+}
+
 export class Vegetation {
     constructor(data, theme, bunnies, uniforms, seed) {
         this.data = data;
@@ -161,9 +213,9 @@ export class Vegetation {
         // the materials: solid (flat shaded), soft (smooth, swaying), glowing
         const solid = this.material(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }));
         const smooth = this.material(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
-        const grass = this.material(windify(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), uniforms, 0.55));
+        const grass = this.material(meadowGrass(uniforms));
         const plants = this.material(windify(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), uniforms, 0.22));
-        const leaves = this.material(windify(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), uniforms, 0.016));
+        const leaves = this.material(canopy(uniforms));
         // flat things on the ground (footprints, crater floors): drawn just above it
         const decal = this.material(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
         this.mats = { solid, smooth, grass, plants, leaves, decal };
@@ -205,6 +257,10 @@ export class Vegetation {
         }
         this.caves(random);
         for (const l of this.landmarks) if (l.kind === 'temple') this.temple(scatter, random, l);
+        this.focus = { value: new THREE.Vector4(0, 0, 0, 0) };
+        for (const mat of this.materials) {
+            if (mat !== grass && mat !== decal) revealBunny(mat, this.focus);
+        }
     }
 
     material(m) {
@@ -376,10 +432,10 @@ export class Vegetation {
         this.lilies(scatter, random);
 
         this.grassLayers(scatter, random, n, p => p.a > 0.35 && p.slope < 0.78, [
-            ['#2f6b1f', '#5fae36', '#c8e86a', 0.42],
-            ['#3a6f22', '#79b843', '#d9ec7a', 0.5],
-            ['#4a6f20', '#9ab84a', '#e6e08a', 0.36],
-        ], 16);
+            ['#479c42', '#8dc941', '#dbe95e', 0.38],
+            ['#519841', '#93ce4c', '#d9f279', 0.43],
+            ['#649e34', '#a8cf4e', '#e6e08a', 0.34],
+        ], 12);
     }
 
     lilies(scatter, random) {
@@ -679,9 +735,9 @@ export class Vegetation {
         this.add(M.reeds(316), plants, reedSpots.map(p => item(p, random, 0.8 + random() * 0.5, { r: 0.2, wet: true, dy: -0.05 })), { shadow: false, name: 'reeds' });
         this.lilies(scatter, random);
         this.grassLayers(scatter, random, n, p => p.a > 0.35 && p.slope < 0.78, [
-            ['#5a5a1e', '#9a8a3a', '#e0c870', 0.4],
-            ['#6a4a1e', '#b8863a', '#f0c060', 0.36],
-            ['#4a6a20', '#8aa83a', '#d6d07a', 0.42],
+            ['#987c23', '#c8a83a', '#ffd368', 0.4],
+            ['#965421', '#d9872d', '#ffbc49', 0.36],
+            ['#7c9022', '#b0b33b', '#e4e071', 0.42],
         ], 12);
     }
 
@@ -735,9 +791,9 @@ export class Vegetation {
         this.add(M.reeds(340), plants, reedSpots.map(p => item(p, random, 0.9 + random() * 0.5, { r: 0.2, wet: true, dy: -0.05 })), { shadow: false, name: 'reeds' });
         this.lilies(scatter, random);
         this.grassLayers(scatter, random, n, p => p.a > 0.3 && p.slope < 0.85, [
-            ['#1f5a1c', '#3f9a32', '#9ad85a', 0.5],
-            ['#2a6a22', '#4fae3a', '#b8e86a', 0.56],
-        ], 13);
+            ['#23804e', '#48af44', '#94d85a', 0.43],
+            ['#209353', '#56bf40', '#b8e86a', 0.48],
+        ], 10);
     }
 
     crater(x, z, radius) {
@@ -751,7 +807,10 @@ export class Vegetation {
     }
 
     /** What moves: the sails of the windmill (faster with more wind). */
-    update(dt, wind, bunnies) {
+    update(dt, wind, bunnies, active) {
+        const p = active?.alive && active.position;
+        if (p) this.focus.value.set(p.x, p.y + 0.84, p.z, 1);
+        else this.focus.value.w = 0;
         if (this.sails?.visible) this.sails.rotation.z -= dt * (0.5 + Math.min(2.5, wind.length() * 0.5));
         // the roof of a cave fades while a bunny is inside (so it can still be seen and aimed with)
         if (this.roofMaterial && this.caveRoofs.length) {

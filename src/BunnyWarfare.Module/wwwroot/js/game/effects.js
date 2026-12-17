@@ -11,7 +11,7 @@
 //                                         setGround((x, z) => height) lets dirt chunks bounce on the terrain
 //   new Floaters(container, camera)       add(position, text, kind: 'damage' | 'ko' | 'water' | 'heal') · update(dt) · clear()
 import * as THREE from 'three';
-import { softDot, softRing } from './fx/shapes.js';
+import { softDot, softRing, merge, paint, sphere, rng } from './fx/shapes.js';
 
 export { projectileModel } from './fx/props.js';
 
@@ -90,6 +90,7 @@ class Pool {
             blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
         });
         this.points = new THREE.Points(geometry, this.material);
+        this.points.visible = false;
         this.points.frustumCulled = false;
         this.points.renderOrder = additive ? 6 : 4;
         const size = new THREE.Vector2();
@@ -103,10 +104,12 @@ class Pool {
     spawn() {
         const i = this.next;
         this.next = (this.next + 1) % this.capacity;
+        this.points.visible = true;
         return i;
     }
 
     update(dt) {
+        if (!this.points.visible) return;
         let alive = 0;
         for (let i = 0; i < this.capacity; i++) {
             if (this.life[i] <= 0) continue;
@@ -134,6 +137,8 @@ class Pool {
             this.alpha[i] = this.fade[i] ? Math.min(1, (1 - age) * 1.6) * Math.min(1, age * 12 + 0.3) : 1;
         }
         this.alive = alive;
+        this.points.visible = alive > 0;
+        if (!alive) return;
         const a = this.points.geometry.attributes;
         a.position.needsUpdate = true;
         a.aColor.needsUpdate = true;
@@ -182,7 +187,8 @@ export class Particles {
             pool.grow[i] = grow;
             pool.fade[i] = fade ? 1 : 0;
             c1.setHex(colors[(Math.random() * colors.length) | 0]);
-            c2.copy(colorEnd !== null ? c1.clone().lerp(new THREE.Color(colorEnd), 1) : fade ? c1 : c1.clone().multiplyScalar(0.15));
+            if (colorEnd !== null) c2.setHex(colorEnd);
+            else c2.copy(c1).multiplyScalar(fade ? 1 : 0.15);
             pool.from[i3] = c1.r; pool.from[i3 + 1] = c1.g; pool.from[i3 + 2] = c1.b;
             pool.to[i3] = c2.r; pool.to[i3 + 1] = c2.g; pool.to[i3 + 2] = c2.b;
             pool.color[i3] = c1.r; pool.color[i3 + 1] = c1.g; pool.color[i3 + 2] = c1.b;
@@ -214,10 +220,9 @@ float noise(vec3 x) {
 float fbm(vec3 p) { return noise(p) * 0.55 + noise(p * 2.1) * 0.3 + noise(p * 4.3) * 0.15; }
 void main() {
     vec3 p = position;
-    float n = fbm(normalize(p) * 2.6 + vec3(0.0, -uTime * 2.2, uTime * 0.7));
+    float n = fbm(p * 2.6 + vec3(0.0, -uTime * 2.2, uTime * 0.7));
     vNoise = n;
-    p += normal * (n - 0.45) * 0.55;
-    p.y += uProgress * uProgress * 0.6;
+    p += normal * (n - 0.45) * 0.19;
     vPos = p;
     vNormal = normalize(normalMatrix * normal);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -232,15 +237,14 @@ varying float vNoise;
 varying vec3 vNormal;
 varying vec3 vView;
 void main() {
-    float rim = 1.0 - abs(dot(vNormal, vView));
-    float heat = clamp(1.15 - uProgress * 1.9 + (vNoise - 0.5) * 1.1 - rim * 0.45, 0.0, 1.0);
-    vec3 smoke = vec3(0.24, 0.21, 0.19);
-    vec3 red = vec3(0.78, 0.12, 0.02);
-    vec3 orange = vec3(1.0, 0.42, 0.04);
-    vec3 yellow = vec3(1.0, 0.85, 0.35);
-    vec3 col = heat < 0.33 ? mix(smoke, red, heat / 0.33) : heat < 0.66 ? mix(red, orange, (heat - 0.33) / 0.33) : mix(orange, yellow, (heat - 0.66) / 0.34);
-    float glow = smoothstep(0.35, 1.0, heat);
-    col *= 1.0 + glow * 0.75;
+    vec3 normal = normalize(vNormal);
+    float rim = 1.0 - abs(dot(normal, normalize(vView)));
+    float heat = clamp(1.45 - uProgress * 1.95 + (vNoise - 0.5) * 1.2 - rim * 0.64 - length(vPos) * 0.26, 0.0, 1.0);
+    vec3 smoke = mix(vec3(0.075, 0.044, 0.095), vec3(0.42, 0.33, 0.34), 0.5 + 0.5 * normal.y);
+    vec3 col = mix(smoke, vec3(0.95, 0.055, 0.012), smoothstep(0.02, 0.19, heat));
+    col = mix(col, vec3(1.8, 0.32, 0.004), smoothstep(0.2, 0.32, heat));
+    col = mix(col, vec3(3.0, 1.25, 0.035), smoothstep(0.48, 0.63, heat));
+    col = mix(col, vec3(4.0, 3.2, 1.12), smoothstep(0.78, 0.89, heat));
     // it dissolves from the edges with the noise
     float alpha = smoothstep(uProgress * 1.3 - 0.15, uProgress * 1.3 + 0.08, vNoise + 0.22 - rim * 0.25);
     if (alpha < 0.02) discard;
@@ -249,7 +253,20 @@ void main() {
     #include <colorspace_fragment>
 }`;
 
-const fireballGeometry = new THREE.IcosahedronGeometry(1, 4);
+// A central puff and a staggered crown of overlapping billows. Draw the cluster as a
+// single opaque object so the lobes cannot show through one another during the flash.
+const fireballGeometry = (() => {
+    const parts = [sphere(0.77, 16, 10)];
+    for (let i = 0; i < 13; i++) {
+        const a = i * 2.39996; // golden angle
+        const y = (i + 0.5) / 13 * 1.7 - 0.7;
+        const d = Math.sqrt(1 - y * y);
+        const lobe = sphere(0.33 + 0.095 * Math.sin(i * 5), 10, 7);
+        lobe.translate(Math.cos(a) * d * 0.68, y * 0.72, Math.sin(a) * d * 0.68);
+        parts.push(lobe);
+    }
+    return merge(parts);
+})();
 
 function fireballMaterial() {
     return new THREE.ShaderMaterial({
@@ -257,7 +274,7 @@ function fireballMaterial() {
         vertexShader: FIREBALL_VERTEX,
         fragmentShader: FIREBALL_FRAGMENT,
         transparent: true,
-        depthWrite: false,
+        depthWrite: true,
     });
 }
 
@@ -272,6 +289,7 @@ class Chunks {
         this.mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), MAX_CHUNKS);
         this.mesh.castShadow = true;
         this.mesh.frustumCulled = false;
+        this.mesh.visible = false;
         this.mesh.count = MAX_CHUNKS;
         this.items = Array.from({ length: MAX_CHUNKS }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), s: 1 }));
         const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -288,6 +306,7 @@ class Chunks {
     }
 
     burst(at, radius, colors) {
+        this.mesh.visible = true;
         const count = Math.min(40, Math.round(8 + radius * 6));
         const color = new THREE.Color();
         for (let n = 0; n < count; n++) {
@@ -310,6 +329,7 @@ class Chunks {
     }
 
     update(dt) {
+        if (!this.mesh.visible) return;
         let any = false;
         for (let i = 0; i < MAX_CHUNKS; i++) {
             const it = this.items[i];
@@ -338,9 +358,11 @@ class Chunks {
             this.mesh.setMatrixAt(i, this.m);
         }
         if (any) this.mesh.instanceMatrix.needsUpdate = true;
+        this.mesh.visible = any;
     }
 
     clear() {
+        this.mesh.visible = false;
         const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
         for (let i = 0; i < MAX_CHUNKS; i++) {
             this.items[i].life = 0;
@@ -363,10 +385,51 @@ const GROUND = {
 };
 
 const ringGeometry = new THREE.PlaneGeometry(1, 1);
-const flashGeometry = new THREE.PlaneGeometry(1, 1);
 const streakGeometry = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
-const columnGeometry = new THREE.CylinderGeometry(0.6, 1, 1, 14, 3, true);
-columnGeometry.translate(0, 0.5, 0);
+
+// Tapered, two-tone speed lines. The spaces between them leave the island readable.
+const burstGeometry = (() => {
+    const parts = [], random = rng(7621);
+    for (let i = 0; i < 22; i++) {
+        const a = i * 2.39996, y = 0.06 + i * 0.042, d = Math.sqrt(1 - y * y);
+        const length = random.range(0.48, 1.15);
+        const ray = new THREE.ConeGeometry(random.range(0.033, 0.105), length, 5);
+        paint(ray, (_, y) => y < 0 ? '#ff8b16' : '#fffad2');
+        ray.translate(0, 0.35 + length * 0.5, 0);
+        ray.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(a) * d, y, Math.sin(a) * d)));
+        parts.push(ray);
+    }
+    return merge(parts);
+})();
+
+// A hollow crown of individually arched jets that fan out as they fall.
+const sprayGeometry = (() => {
+    const parts = [], random = rng(872);
+    for (let j = 0; j < 11; j++) {
+        const a = j * Math.PI * 2 / 11, height = random.range(0.45, 1.05), reach = 1.3 - height * 0.8;
+        const jet = new THREE.CylinderGeometry(0.045, 0.235, 1, 7, 7);
+        jet.translate(0, 0.5, 0);
+        const p = jet.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+            const t = p.getY(i);
+            p.setXYZ(i, p.getX(i) + 0.14 + (reach - 0.14) * t * t, t * height, p.getZ(i));
+        }
+        jet.computeVertexNormals();
+        const bead = sphere(0.067, 7, 5);
+        bead.translate(reach, height, 0);
+        for (const g of [jet, bead]) {
+            g.rotateY(a);
+            parts.push(paint(g, (_, y) => y > height * 0.78 ? '#ffffff' : '#a9dbff'));
+        }
+        const drop = sphere(0.051, 7, 5);
+        drop.scale(1, 1.35, 1);
+        drop.translate(reach + 0.21, height + 0.12, 0);
+        drop.rotateY(a);
+        parts.push(paint(drop, '#ffffff'));
+    }
+    return merge(parts);
+})();
 
 /** Short-lived things: fireballs, flashes, rings, rays, splashes. Each item has an update(dt) that returns false when it is over. */
 export class Effects {
@@ -443,19 +506,26 @@ export class Effects {
             flash.material.opacity = 1 - k;
         });
 
-        // the fireball (and a smaller hot core)
-        for (const [size, life, lift] of [[1, 0.95, 0.2], [0.55, 0.6, 0.35]]) {
-            const fire = new THREE.Mesh(fireballGeometry, fireballMaterial());
-            fire.position.copy(at).add(new THREE.Vector3(0, r * lift, 0));
-            fire.renderOrder = 5;
-            this.add(fire, life, (k, t) => {
-                const grow = 1 - Math.pow(1 - Math.min(1, t / 0.2), 3);
-                fire.scale.setScalar(r * size * (0.15 + 0.5 * grow + k * 0.25));
-                fire.material.uniforms.uProgress.value = k;
-                fire.material.uniforms.uTime.value += 0.016;
-                fire.position.y += 0.012 * size;
-            });
-        }
+        const fire = new THREE.Mesh(fireballGeometry, fireballMaterial());
+        const seed = fire.material.uniforms.uTime.value;
+        fire.position.copy(at);
+        fire.rotation.y = seed;
+        fire.renderOrder = 4;
+        this.add(fire, 0.95, (k, t) => {
+            const grow = 1 - Math.pow(1 - Math.min(1, t / 0.2), 3);
+            fire.scale.setScalar(r * (0.12 + 0.61 * grow + k * 0.2));
+            fire.material.uniforms.uProgress.value = k;
+            fire.material.uniforms.uTime.value = seed + t;
+            fire.position.y = at.y + r * (0.16 + k * 0.62);
+        });
+        const burst = new THREE.Mesh(burstGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }));
+        burst.position.copy(at);
+        burst.rotation.y = seed;
+        burst.renderOrder = 5;
+        this.add(burst, 0.39, k => {
+            burst.scale.setScalar(r * (0.3 + 0.85 * Math.sqrt(k)));
+            burst.material.opacity = 1 - k * k;
+        });
 
         // the shockwave on the ground
         const wave = new THREE.Mesh(ringGeometry, new THREE.MeshBasicMaterial({ map: softRing(), color: 0xfff6e6, transparent: true, depthWrite: false }));
@@ -479,18 +549,22 @@ export class Effects {
 
     splash(at) {
         const level = at.y;
-        // a column of water that shoots up and falls back
+        // A crown of water or lava surges up and fans out, followed by concentric waves.
         const lava = this.theme === 'Volcano';
-        const column = new THREE.Mesh(columnGeometry, new THREE.MeshStandardMaterial({ color: lava ? 0xff7a1a : 0xe6f6ff, emissive: lava ? 0xff4a00 : 0x000000, transparent: true, opacity: 0.85, roughness: 0.2, depthWrite: false }));
-        column.position.set(at.x, level, at.z);
-        this.add(column, 1.0, k => {
-            const h = Math.sin(Math.min(1, k * 1.4) * Math.PI) * 2.4;
-            column.scale.set(0.3 + k * 0.5, Math.max(0.01, h), 0.3 + k * 0.5);
-            column.material.opacity = 0.85 * (1 - k);
+        const spray = new THREE.Mesh(sprayGeometry, new THREE.MeshStandardMaterial({
+            vertexColors: true, color: lava ? 0xff851f : 0xe6f6ff, emissive: lava ? 0xd83900 : 0x203652,
+            transparent: true, roughness: 0.24,
+        }));
+        spray.position.set(at.x, level, at.z);
+        spray.rotation.y = Math.random() * Math.PI;
+        this.add(spray, 0.82, k => {
+            const h = Math.sin(Math.sqrt(k) * Math.PI) * 2.1;
+            spray.scale.set(0.36 + k * 1.85, Math.max(0.01, h), 0.36 + k * 1.85);
+            spray.material.opacity = Math.min(0.96, 2 * (1 - k));
         });
         // rings of ripples
         for (let n = 0; n < 3; n++) {
-            const ripple = new THREE.Mesh(ringGeometry, new THREE.MeshBasicMaterial({ map: softRing(), color: 0xffffff, transparent: true, depthWrite: false }));
+            const ripple = new THREE.Mesh(ringGeometry, new THREE.MeshBasicMaterial({ map: softRing(), color: lava ? 0xffb534 : 0xffffff, transparent: true, depthWrite: false }));
             ripple.rotation.x = -Math.PI / 2;
             ripple.position.set(at.x, level + 0.03, at.z);
             ripple.visible = false;

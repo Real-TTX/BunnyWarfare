@@ -26,12 +26,12 @@ public sealed class BunnyWarfareModule : IGameModule
     public GameInfo Info { get; } = new(
         Id,
         "BunnyWarfare",
-        "Rundenbasierte 3D-Hasenschlacht: Karotten, Granaten und Luftschläge auf kleinen Inseln – gegen Bots oder Freunde.",
+        "Hasenduelle in 2D und 3D. Spielt an einem Gerät, kämpft online oder holt euch 21 Sterne auf der Inseltour.",
         AppInfo.Version,
         Protocol,
         MinClient: null,
         Accent: "#c2410c",
-        Cover: "img/cover.jpg",
+        Cover: "img/island-rush.webp",
         Icon: "img/icon-512.png");
 
     public IReadOnlyList<AdminLink> Admin { get; } =

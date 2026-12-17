@@ -1,14 +1,18 @@
-<p align="center"><img src="docs/logo/bunnywarfare-hero.svg" alt="BunnyWarfare" width="420" /></p>
+<p align="center"><img src="src/BunnyWarfare.Module/wwwroot/img/logo/title.webp" alt="BunnyWarfare" width="420" /></p>
 
 # BunnyWarfare
 
-Rundenbasierte **3D-Artillerie mit Hasen**: Teams aus Hasen bekämpfen sich auf kleinen Inseln mit Karotten, Rüben und Kohlköpfen.
+Rundenbasierte **Hasenduelle in 2D und 3D**: Teams aus Hasen bekämpfen sich auf kleinen Inseln mit Karotten, Rüben und Kohlköpfen.
 Allein gegen Bots oder mit Freunden über das Netz – im Browser, als Windows-App (später auch iOS/Android) und **offline**.
 
 BunnyWarfare ist ein Spiel von **[MatGame](https://github.com/Real-TTX/MatGame)**, dem Master der Mat-Spiele: MatGame kümmert sich um Konten, Gäste,
 die Anmeldung der Apps, das Portal und die Administration; BunnyWarfare steckt als Plugin darin.
 
-- **Spiel für Spieler: komplett 3D** – Hauptmenü, Anmeldung (Konto oder Gast), Online-Lobbys, Neues Spiel, Rangliste, Profil und das Spiel selbst laufen in einer Vollbild-App über einer lebenden Insel (three.js, Cartoon-Look). Der Server rechnet jeden Schuss (keine Schummelei im Browser), Echtzeit über SignalR.
+- **Klassik 2D** – In der Seitenansicht springen die Hasen über Schluchten und graben Krater und Tunnel in den Boden. Spiele auf drei Karten gegen Bots oder mit bis zu vier Teams am selben Gerät.
+- **Inseltour** – Sieben Etappen führen vom Möhrchen-Atoll bis zum Lavaduell. Jeder Sieg öffnet die nächste Insel. Wer schneller gewinnt, holt bis zu drei Sterne pro Etappe. Die Bestleistung bleibt pro Spieler und Server auf diesem Gerät.
+- **Schnellspiel** – Such dir eine Insel aus, dreh sie in der 3D-Vorschau und wähle Gegner und Kistenhäufigkeit. Gegen reine Bot-Teams hast du den ersten Zug.
+- **Steuerung** – Spiele mit Maus und Tastatur oder per Touch. Die Flugbahn hilft beim Zielen, die Kartenansicht zeigt die ganze Insel. Musik, Effekte, Auflösung und reduzierte Bewegung lassen sich im Hauptmenü einstellen.
+- **Outfits** – Dreh deinen Hasen im Kleiderschrank und probiere auch gesperrte Teile an. Am jeweiligen Teil siehst du, wie du es freischaltest.
 - **Online und offline:** Im Browser auf [dem öffentlichen MatGame-Server](https://games.matcloud.info/bunnywarfare/) spielen. In der App ist derselbe Server voreingestellt. Du kannst einen eigenen eintragen oder offline gegen Bots spielen, mit eigenem Fortschritt auf dem Gerät.
 - **Welten mit Details:** natürliche Küsten mit Stränden und Klippen, animiertes Wasser mit Schaum, Gras im Wind, Bäume, Häuser, Höhlen, ein Dschungeltempel, Tiere, Wolken – kein sichtbarer Kartenrand; Deko wird von Explosionen zerstört.
 - **Profil, Level und Kleiderschrank:** Jedes fertige Spiel bringt XP (mehr für Siege, K.O. und Schaden; wer sofort aufgibt, bekommt nichts), bis Level 30. Mit Leveln, Siegen und K.O. werden Felle, Hüte, Gesichter und Porträtrahmen frei – teils richtig wild 🔥. Gäste spielen mit, landen aber nicht in der Rangliste; aus einem Gast wird mit einem Klick ein Konto.
@@ -18,6 +22,21 @@ die Anmeldung der Apps, das Portal und die Administration; BunnyWarfare steckt a
 - **Administration** in MatGame unter `/Admin` → BunnyWarfare: Übersicht, Spieler (Team, XP, Look), Spiele (beenden, löschen), Welten (mit Vorschau), Waffen, Einstellungen und der **Import** eines alten BunnyWarfare-Servers.
 
 Stack: .NET 10 (Razor Class Library, SignalR), PostgreSQL 17 (EF Core, Schema `bunnywarfare` in der Datenbank von MatGame), three.js r187.
+
+## Klassik 2D spielen
+
+Wähle im Hauptmenü **Klassik 2D** und dann Mühlenbucht, Abendschlucht oder Polarpass. Mit **Bot** wechselst du ein gegnerisches Team auf **Mensch**. Beim Wechsel zwischen Spielern pausiert die Uhr, bis der nächste Spieler **Zug starten** drückt. Die Revanche zählt die Siege der laufenden Serie.
+
+| Aktion | Tastatur und Maus |
+| --- | --- |
+| Laufen und springen | A und D zum Laufen, W zum Springen |
+| Zielen | Ins Spielfeld klicken oder ↑ und ↓ drücken. Umschalt verfeinert den Winkel. |
+| Auswählen | 1 bis 4 für Karotte, Rübe, Kohlkopf und Wurzelbohrer |
+| Aufladen und werfen | Leertaste halten und loslassen. Esc bricht das Aufladen ab. |
+| Ansicht | V oder Mausrad zum Zoomen. Ziehen verschiebt die vergrößerte Ansicht. |
+| Zug beenden, Hilfe, Pause | Tab, H, Esc |
+
+Die Bildschirmtasten funktionieren auch per Touch. Die 2D-Partie läuft lokal im Browser oder in der Windows-App und braucht kein WebGL. Online-Lobbys, Rangliste und Profil-XP gehören zu den 3D-Modi.
 
 ## Starten
 
@@ -29,6 +48,8 @@ git clone https://github.com/Real-TTX/BunnyWarfare.git
 cd BunnyWarfare
 ./scripts/redeploy.ps1          # baut und startet den lokalen MatGame-Stack mit allen Spielen -> http://localhost:2770/bunnywarfare/
 ```
+
+Für einen lokalen Windows-Build mit eingebettetem Spiel und Offline-Modus genügt `dotnet publish src/BunnyWarfare.App -c Release -r win-x64 -o artifacts/windows`. Starte anschließend `artifacts/windows/BunnyWarfare.exe`. Die Tests laufen mit `dotnet test BunnyWarfare.slnx` und `node --test tests/tour.test.mjs tests/side.test.mjs`.
 
 **Windows-App:** `BunnyWarfare.exe` aus dem Release [release-channel](https://github.com/Real-TTX/BunnyWarfare/releases/tag/release-channel)
 (Nightly: [nightly-channel](https://github.com/Real-TTX/BunnyWarfare/releases/tag/nightly-channel)) herunterladen und starten. Sie installiert sich selbst ins Startmenü
@@ -73,7 +94,9 @@ tests/BunnyWarfare.Tests  Simulation, Rundenlogik, Berechtigungen, Konten, das O
 docs/PROTOCOL.md          das Protokoll zwischen Spieler-App und Server (online und offline)
 ```
 
-## Logo
+## Grafik und Logo
+
+[Titelbild und Schriftzug](docs/ARTWORK.md) liegen als WebP im Spiel. Die Inselbilder unter `img/islands` stammen aus der 3D-Vorschau. Für eigene Karten rendert das Spiel die Bilder direkt auf dem Gerät.
 
 `node scripts/logo.js` schreibt das Logo in allen Detailstufen (Favicon, Mark, Maskable, Mono, Wortmarke hell/dunkel, Hero) nach `docs/logo` und `wwwroot/img/logo`;
 `./scripts/icons.ps1` zeichnet daraus die PNG-Icons (Edge headless).

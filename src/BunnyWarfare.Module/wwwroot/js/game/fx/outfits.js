@@ -97,43 +97,93 @@ function faceBar(x, y, w, h, angle, color) {
 
 const OUTFITS = {
     helmet: color => {
-        const dome = new THREE.SphereGeometry(0.345, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.47);
-        dome.scale(1.02, 0.8, 1.04);
-        paint(dome, (x, y) => (y < 0.035 ? darker(color, 0.55) : color));
-        const rim = new THREE.CylinderGeometry(0.37, 0.38, 0.035, 26);
-        rim.scale(1, 1, 1.08);
-        paint(rim, darker(color, 0.78));
-        const band = new THREE.TorusGeometry(0.342, 0.02, 5, 28);
-        band.rotateX(Math.PI / 2);
-        band.scale(1.02, 1, 1.05);
-        band.translate(0, 0.045, 0);
-        paint(band, darker(color, 0.7));
-        const rivet = sphere(0.02, 6, 4);
-        rivet.translate(0, 0.08, 0.355);
-        paint(rivet, lighter(color, 0.6));
-        const parts = [dome, rim, band, rivet];
-        // a camouflage sprig and a little flower stuck in the band
+        // One rolled shell with a flared lip, a dark lining and a narrow contrasting welt.
+        const dark = darker(color, 0.42), shadow = darker(color, 0.68), bright = lighter(color, 0.055);
+        const profile = [
+            [0, -0.053, dark], [0.358, -0.053, dark], [0.37, -0.041, dark], [0.37, -0.032, color],
+            [0.365, -0.022, color], [0.35, -0.015, shadow], [0.348, -0.004, dark],
+            [0.349, 0.002, dark], [0.348, 0.04, shadow], [0.345, 0.046, bright],
+            [0.342, 0.05, color], [0.341, 0.053, shadow], [0.335, 0.086, color],
+            [0.313, 0.137, color], [0.283, 0.172, color], [0.243, 0.2, bright],
+            [0.194, 0.222, bright], [0.111, 0.24, bright], [0.046, 0.246, bright], [0, 0.247, bright],
+        ];
+        const shell = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 32);
+        shell.scale(1.02, 1, 1.075);
+        const colors = [], tint = new THREE.Color();
+        for (let i = 0; i < shell.attributes.position.count; i++) {
+            tint.set(profile[i % profile.length][2]);
+            colors.push(tint.r, tint.g, tint.b);
+        }
+        shell.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        const parts = [shell];
+        for (const s of [-1, 1]) {
+            for (const a of [0.52, 1.36, 1.76, 2.64]) {
+                const stud = sphere(0.012, 6, 4);
+                stud.translate(s * Math.sin(a) * 0.357, 0.019, Math.cos(a) * 0.375);
+                parts.push(paint(stud, '#ffcb67'));
+            }
+        }
+        // Brass carrot pin. Tilt all pieces together so it hugs the front of the dome.
+        const pin = new THREE.CylinderGeometry(0.077, 0.077, 0.026, 22);
+        pin.rotateX(Math.PI / 2);
+        const enamel = new THREE.CylinderGeometry(0.064, 0.065, 0.013, 22);
+        enamel.rotateX(Math.PI / 2);
+        enamel.translate(0, 0, 0.014);
+        const carrot = new THREE.CylinderGeometry(0.025, 0.005, 0.064, 10);
+        carrot.scale(1, 1, 0.48);
+        carrot.translate(0, -0.011, 0.023);
+        const badge = [paint(pin, '#ffcc50'), paint(enamel, '#463342'), paint(carrot, '#ff9228')];
+        for (let i = -1; i <= 1; i++) {
+            const leaf = sphere(0.008, 6, 4);
+            leaf.scale(1, 2.2, 0.6);
+            leaf.translate(0, 0.012, 0);
+            leaf.rotateZ(i * 0.85);
+            leaf.translate(0, 0.023, 0.025);
+            badge.push(paint(leaf, '#b8ee4f'));
+        }
+        const patch = merge(badge);
+        patch.rotateZ(-0.49);
+        patch.rotateX(-0.38);
+        patch.translate(0, 0.098, 0.357);
+        parts.push(patch);
+        // The white star shows from the chase camera.
+        const star = new THREE.Shape();
+        for (let i = 0; i < 10; i++) {
+            const a = i * Math.PI / 5, r = i % 2 ? 0.034 : 0.078;
+            const x = Math.sin(a) * r, y = Math.cos(a) * r;
+            if (i === 0) star.moveTo(x, y);
+            else star.lineTo(x, y);
+        }
+        star.closePath();
+        const emblem = new THREE.ExtrudeGeometry(star, { depth: 0.012, bevelEnabled: false });
+        emblem.rotateX(0.46);
+        emblem.translate(0, 0.115, -0.351);
+        parts.push(paint(emblem, '#fff3cb'));
+        // Sprig and daisy tucked into opposite sides of the band.
         for (let i = 0; i < 3; i++) {
-            const leaf = sphere(0.05, 7, 5);
-            leaf.scale(0.45, 1.6, 0.18);
+            const leaf = sphere(0.045, 7, 5);
+            leaf.scale(0.5, 1.9, 0.2);
             leaf.translate(0, 0.08, 0);
-            leaf.rotateZ(-0.5 + i * 0.45);
-            leaf.translate(-0.22, 0.14, -0.14);
-            paint(leaf, i === 1 ? '#86c84a' : '#4f9e2f');
-            parts.push(leaf);
+            leaf.rotateZ(0.08 + i * 0.39);
+            leaf.translate(-0.336, 0.035, -0.016);
+            parts.push(paint(leaf, i === 1 ? '#9add3d' : '#53a738'));
         }
-        for (let p = 0; p < 5; p++) {
-            const a = (p / 5) * Math.PI * 2;
-            const petal = sphere(0.022, 6, 4);
-            petal.scale(1, 1, 0.4);
-            petal.translate(0.24 + Math.cos(a) * 0.026, 0.1 + Math.sin(a) * 0.026, 0.25);
-            paint(petal, '#ffffff');
-            parts.push(petal);
+        const flower = [];
+        for (let p = 0; p < 6; p++) {
+            const a = (p / 6) * Math.PI * 2;
+            const petal = sphere(0.023, 6, 4);
+            petal.scale(0.8, 1.2, 0.5);
+            petal.translate(0, 0.03, 0);
+            petal.rotateZ(a);
+            flower.push(paint(petal, '#fffbdd'));
         }
-        const heart = sphere(0.016, 6, 4);
-        heart.translate(0.24, 0.1, 0.258);
-        paint(heart, '#ffd23a');
-        parts.push(heart);
+        const heart = sphere(0.02, 8, 6);
+        heart.translate(0, 0.0, 0.009);
+        flower.push(paint(heart, '#ffaf13'));
+        const daisy = merge(flower);
+        daisy.rotateY(0.98);
+        daisy.translate(0.302, 0.061, 0.207);
+        parts.push(daisy);
         return [{ geometry: merge(parts), material: clothMaterial }];
     },
 
@@ -489,7 +539,7 @@ export function outfitParts(key, color) {
 
 // ---------------------------------------------------------------- faces
 
-const EX = 0.112, EY = 0.035, EZ = 0.345;
+const EX = 0.112, EY = 0.035, EZ = 0.366;
 
 function temples(color) {
     return [-1, 1].map(s => {
@@ -508,17 +558,16 @@ const FACES = {
     blush: () => {
         const parts = [];
         for (const s of [-1, 1]) {
-            const disc = sphere(0.075, 12, 8);
-            disc.scale(1.25, 0.8, 0.3);
-            const p = onFace(s * 0.19, -0.07, 0.0);
-            disc.translate(p.x, p.y, p.z);
+            const disc = sphere(0.063, 12, 8);
+            disc.scale(1.25, 0.63, 0.27);
+            disc.rotateY(s * 0.43);
+            disc.translate(s * 0.221, -0.079, 0.286);
             paint(disc, '#ff5f86');
             parts.push(disc);
-            for (const [dx, dy] of [[-0.03, 0.02], [0.02, 0.03], [0.0, -0.01], [0.04, -0.02]]) {
-                const f = sphere(0.009, 5, 4);
-                const q = onFace(s * 0.17 + dx, -0.04 + dy, 0.02);
-                f.translate(q.x, q.y, q.z);
-                paint(f, '#a8553a');
+            for (const [dx, dy] of [[-0.022, 0.002], [0.019, 0.013], [0.008, -0.011]]) {
+                const f = sphere(0.006, 6, 4);
+                f.translate(s * (0.221 + dx), -0.079 + dy, 0.303 - dx * 0.45);
+                paint(f, '#fff0d6');
                 parts.push(f);
             }
         }
@@ -604,8 +653,13 @@ const FACES = {
     warpaint: color => {
         const parts = [];
         for (const s of [-1, 1]) {
-            parts.push(faceBar(s * 0.19, -0.03, 0.13, 0.026, s * 0.15, '#d42a1f'));
-            parts.push(faceBar(s * 0.19, -0.08, 0.13, 0.026, s * 0.15, '#141414'));
+            for (let i = 0; i < 2; i++) {
+                const stripe = new THREE.BoxGeometry(0.114, 0.019, 0.008);
+                stripe.rotateZ(s * 0.22);
+                stripe.rotateY(s * 0.48);
+                stripe.translate(s * 0.227, -0.062 - i * 0.032, 0.296);
+                parts.push(paint(stripe, i ? '#291b29' : '#db3222'));
+            }
         }
         parts.push(faceBar(0, 0.2, 0.05, 0.13, 0, color));
         return { parts: [{ geometry: merge(parts), material: clothMaterial }] };

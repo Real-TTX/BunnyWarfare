@@ -92,14 +92,14 @@ const PATTERNS = {
                 float h = bwFurHash(cell);
                 float twinkle = 0.5 + 0.5 * sin(uFurTime * 4.0 + h * 40.0);
                 vec3 q = fract(p * 48.0) - 0.5;
-                float star = step(0.93, h) * smoothstep(0.32, 0.0, length(q)) * twinkle;
+                float star = step(0.93, h) * (1.0 - smoothstep(0.0, 0.32, length(q))) * twinkle;
                 bwGlow = (vec3(1.0, 0.95, 1.0) * star * 2.2 + nebula * 0.18) * mask;`,
     },
     gold: {
         color: `vec3 cell = floor(p * 36.0);
                 float h = bwFurHash(cell);
                 vec3 q = fract(p * 36.0) - 0.5;
-                float glint = step(0.95, h) * smoothstep(0.3, 0.0, length(q)) * pow(0.5 + 0.5 * sin(uFurTime * 3.0 + h * 50.0), 6.0);
+                float glint = step(0.95, h) * (1.0 - smoothstep(0.0, 0.3, length(q))) * pow(0.5 + 0.5 * sin(uFurTime * 3.0 + h * 50.0), 6.0);
                 bwGlow = (vec3(1.0, 0.92, 0.6) * glint * 2.5 + vec3(0.16, 0.1, 0.0)) * mask;`,
     },
     rainbow: {
@@ -115,7 +115,6 @@ export function dressFur(material, fur) {
     material.roughness = fur.metal ? 0.3 : fur.key === 'neon' ? 0.6 : 0.92;
     const pattern = PATTERNS[fur.pattern];
     const glow = fur.glow ? new THREE.Color(fur.glow).multiplyScalar(fur.glowStrength ?? 0.3) : null;
-    if (!pattern && !glow) return material;
     const uniforms = {
         uFurTime: time,
         uInk: { value: new THREE.Color(fur.ink ?? '#000000') },
@@ -124,6 +123,16 @@ export function dressFur(material, fur) {
         uBaseGlow: { value: glow ?? new THREE.Color(0, 0, 0) },
     };
     material.onBeforeCompile = shader => {
+        // A soft peach edge from above and cool bounce below keep the silhouette readable in shade.
+        // This is applied after lighting, so it also catches the folds on the skinned ears.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+            float bwEdge = 1.0 - saturate(dot(normal, geometryViewDir));
+            float bwUp = smoothstep(-0.65, 0.72, normal.y);
+            vec3 bwVelvet = mix(vec3(0.14, 0.15, 0.28), vec3(1.0, 0.79, 0.58), bwUp);
+            outgoingLight += bwVelvet * (0.18 + diffuseColor.rgb * 0.68) * bwEdge * bwEdge;
+            #include <opaque_fragment>
+        `);
+        if (!pattern && !glow) return;
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vFurPos;')
@@ -141,7 +150,7 @@ export function dressFur(material, fur) {
                 }`)
             .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += bwGlow;');
     };
-    material.customProgramCacheKey = () => `bw-fur-${fur.key}`;
+    material.customProgramCacheKey = () => `bw-fur-${fur.pattern ?? (glow ? 'glow' : 'plain')}`;
     material.needsUpdate = true;
     return material;
 }

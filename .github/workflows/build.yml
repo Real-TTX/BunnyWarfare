@@ -80,6 +80,7 @@ jobs:
             node --check --input-type=module < "$f" || exit 1
           done
           node --check src/BunnyWarfare.Module/wwwroot/js/world-preview.js
+          node --test tests/tour.test.mjs tests/side.test.mjs
 
       - name: The copy of the MatGame SDK is unchanged
         working-directory: BunnyWarfare

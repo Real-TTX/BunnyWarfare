@@ -14,6 +14,6 @@ internal static class Program
         DefaultServer = typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "MatGameDefaultServer")?.Value,
         Repository = "Real-TTX/BunnyWarfare",
         LocalGame = () => new BunnyWarfareLocal(),
-        Background = Color.FromArgb(0x1f, 0x15, 0x0e),
+        Background = Color.FromArgb(0x09, 0x26, 0x4c),
     });
 }

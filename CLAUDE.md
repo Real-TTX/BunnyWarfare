@@ -4,7 +4,7 @@ Guidance for working in this repository. Keep it in sync with the code.
 
 ## What BunnyWarfare is
 
-A turn-based 3D artillery game with bunnies in the browser (genre: artillery/tactics; the names, characters, weapons and art are our own — do not copy other games).
+A turn-based 2D and 3D artillery game with bunnies in the browser (genre: artillery/tactics; the names, characters, weapons and art are our own — do not copy other games).
 Multiplayer over SignalR, bots, small generated islands. BunnyWarfare is a **plugin of MatGame** (`../MatGame`, the master of the Mat games: accounts, guests,
 device sign-in, portal, `/Admin`, discovery for the apps). It runs in three ways from one code base:
 
@@ -12,8 +12,10 @@ device sign-in, portal, `/Admin`, discovery for the apps). It runs in three ways
 - **In the app** (MatGame.Shell, Windows now, mobile later) **online** against a master the player chooses (the built-in default: `MatGameDefaultServer` in `Directory.Build.props`).
 - **In the app offline**: `BunnyWarfare.Local` plays the server's part on the device (the local guest, bots, a local profile).
 
-**Players only ever see the full-screen 3D app** (menu, sign-in/guest, server choice in the app, lobbies, leaderboard, profile and the match, in a KingBee-like cartoon look over a living island);
-**only administrators** see the classic MatUi pages, inside MatGame's admin shell.
+**Klassik 2D** runs locally in the same page, including without WebGL. It supports human players sharing a device, bots and mixed teams, with no hub calls, account XP or leaderboard effects. The fixed-step simulation owns the destructible mask and passes world coordinates to the Canvas 2D renderer.
+
+**Players see the full-screen app** (illustrated home screen with sign-in, server selection, Inseltour, lobbies, leaderboard, profile and wardrobe, interactive 3D islands and matches).
+**Only administrators** see the classic MatUi pages, inside MatGame's admin shell.
 Stack: **.NET 10**, Razor class library, SignalR, EF Core + **PostgreSQL 17** (MatGame's database, schema `bunnywarfare`), three.js r187 (vendored, no build step).
 
 ## Build / run / test
@@ -23,6 +25,7 @@ Stack: **.NET 10**, Razor class library, SignalR, EF Core + **PostgreSQL 17** (M
 - `./scripts/redeploy.ps1` rebuilds and starts **MatGame's** local stack with every game (`../MatGame/scripts/redeploy.ps1`): http://localhost:2770/bunnywarfare/. This is how every change is tested.
 - Migrations: `dotnet tool restore`, then `dotnet ef migrations add <Name> --project src/BunnyWarfare.Module --output-dir Data/Migrations` (the design-time factory uses MatGame's
   local Postgres on port 2775, `BUNNYWARFARE_DESIGN_DB` overrides it). The plugin migrates its schema at start (`BunnyWarfareModule.StartAsync`).
+- Tour and 2D rules: `node --test tests/tour.test.mjs tests/side.test.mjs` (Node 22.7+).
 - JS check: `node --check --input-type=module < file.js` for the modules in `wwwroot/js/game` and `wwwroot/js/matgame`.
 - The MatGame JS SDK in `wwwroot/js/matgame` is a **copy**: never edit it here; change `../MatGame/sdk/js` and run `node ../MatGame/tools/sdk-copy.js src/BunnyWarfare.Module/wwwroot/js/matgame`
   (CI checks the copy against `matgame.version`).
@@ -66,8 +69,8 @@ src/BunnyWarfare.Module    the plugin (Razor class library, static web assets at
                            Pages/Admin/BunnyWarfare (Übersicht, Spieler, Spiele, Welten, Waffen, Einstellungen, Import)
 src/BunnyWarfare.Local     the offline game of the app: BunnyWarfareLocal (ILocalGame: API + hub + clock), LocalProfile (profile.json)
 src/BunnyWarfare.App       the Windows app: MatGame.Shell with BunnyWarfare.Module/wwwroot embedded as web/bunnywarfare/** and BunnyWarfareLocal as the offline game
-src/BunnyWarfare.Module/wwwroot  index.html, js/game (main = entry and router <base>↔<base>Play/{token}, api = where and as whom (SDK), ui, menu (all panels incl. sign-in/guest and servers),
-                           showcase, match, aim, hud, avatars, portrait, input, audio, icons, maps, scene + terrain + world + world/, bunny + fx/, effects + playback), js/matgame (SDK copy),
+src/BunnyWarfare.Module/wwwroot  index.html, js/game (main = entry and router <base>↔<base>Play/{token}, api = where and as whom (SDK), ui, title (home and settings), tour (private solo stages and local star records), menu (all panels incl. sign-in/guest and servers),
+                           side/ (2D game, land, cast, controls and play), showcase, match, aim, hud, avatars, portrait, input, audio, icons, maps, scene + terrain + world + world/, bunny + fx/, effects + playback), js/matgame (SDK copy),
                            lib/ (three.js, SignalR), css/play.css + effects.css (player app), css/admin.css (admin pages), fonts/, img/
 tests/BunnyWarfare.Tests   simulation, crates, rooms, worlds, progression, permissions, accounts, the offline game
 docs/PROTOCOL.md           the hub protocol, the game API, offline mode — update it with every change of Dtos.cs / GameHub.cs / Api.cs / BunnyWarfareLocal
@@ -81,7 +84,7 @@ scripts/                   redeploy.ps1/.sh (MatGame's stack), logo.js, icons.ps
 - `Terrain.Generate` shapes the island per theme (warped coast, beaches/cliffs, pond, ridges, dunes, craters) and keeps the outer 9 cells under water; the client extends the sea floor beyond the map (`world/`), so no edge is visible. Tests hold the border depth and the land share.
 - Themes: Meadow, Snow, Desert, Moon, Autumn, Volcano (the liquid is lava: same WaterLevel rule), Jungle. `Terrain.CarveLandmarks` cuts walkable caves (and the jungle temple) with exactly flat floors; the browser finds them by that flat value (`world/landmarks.js`) and dresses them (`world/buildings.js`) — decoration only, no collision, cleared by craters. `SeedLogic` adds missing seeded worlds and weapons (`SeedContent`) to existing databases (by name or seed).
 - The aim help (`aim.js`) mirrors `Simulation.Fly`/`Ray`/airstrike drops (Dt, MaxSpeed, factors 0.8/0.9, bounce 0.45/0.35, bunny radius) — change both together. The own bunny ignores the echo of its own `Moved` (only corrections snap it).
-- Progression: `Player.Xp` grows in `MatchLogic.FinishAsync` (`PlayerRules.AddMatch` = `Cosmetics.XpForMatch`, players only, never for aborted matches); the room computes the same XP for the result screen; offline `BunnyWarfareLocal` adds it to the local profile. The look (`Fur`, `Outfit`, `Face`, `Frame`) is stored on the player and copied to `MatchTeam`; the keys in `Cosmetics.cs` are a contract with `bunny.js`/`portrait.js` — never rename one, add new ones at the end. `SaveLookAsync` refuses locked items, administrators may give anything. Bots and the menu island wear random looks (often wild ones).
+- Progression: `Player.Xp` grows in `MatchLogic.FinishAsync` (`PlayerRules.AddMatch` = `Cosmetics.XpForMatch`, players only, never for aborted matches); the room computes the same XP for the result screen; offline `BunnyWarfareLocal` adds it to the local profile. The look (`Fur`, `Outfit`, `Face`, `Frame`) is stored on the player and copied to `MatchTeam`; the keys in `Cosmetics.cs` are a contract with `bunny.js`/`portrait.js` — never rename one, add new ones at the end. `SaveLookAsync` refuses locked items, administrators may give anything. Bots and the preview island wear random looks (often wild ones).
 - Team colours in a lobby are kept apart (`MatchRoom.FreeColor`, distance > 120); a running match whose players all left is aborted after 30 s.
 - Everything of a room happens under `MatchRoom.LockAsync()`; methods return `Outgoing` messages that are sent in order while the lock is held (online by `RoomRegistry`/`GameHub`, offline by `BunnyWarfareLocal.Send`).
 - Supply crates (`Game/Crates.cs`, `Match.CrateRate`): drops at turn start (chance per rate, certain after a few turns, max 3), content secret (weapon ammo incl. crate-only weapons with `AmmoPerMatch` 0, health, shield/double/turbo/Hasenloch), picked up on `Move` (`CratePicked`, sent to everyone with `Outgoing.ToAll`) and after shots (`ShotResult.crates`); explosions destroy crates and weapon crates explode (chain once). The Hasenloch is `WeaponKind.Teleport` (target like the airstrike, `Simulation.CanTeleport`); bots never use it.

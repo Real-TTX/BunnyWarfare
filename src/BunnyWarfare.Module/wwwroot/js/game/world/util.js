@@ -72,7 +72,8 @@ export function jitter(geometry, amount, random) {
     // the same corner must move the same way in every triangle: key by rounded position
     const moved = new Map();
     for (let i = 0; i < pos.count; i++) {
-        const key = `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
+        // Round numerically so +0 and -0 share a corner at primitive seams.
+        const key = `${Math.round(pos.getX(i) * 1000)},${Math.round(pos.getY(i) * 1000)},${Math.round(pos.getZ(i) * 1000)}`;
         let d = moved.get(key);
         if (!d) {
             d = [(random() - 0.5) * amount, (random() - 0.5) * amount, (random() - 0.5) * amount];

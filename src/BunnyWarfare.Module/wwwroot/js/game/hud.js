@@ -1,4 +1,4 @@
-// Everything on top of a match: the lobby room, the turn banner, timer, wind, teams, weapons, power, chat and the end with its podium.
+// Lobby, match overlays, chat and results shared by online play and the offline app.
 import { $, el, icon, button, toast, copyText, themeName, LEVEL_NAMES } from './ui.js';
 import { weaponIcon, seatBadge } from './icons.js';
 import { mapCanvasByName } from './maps.js';
@@ -10,7 +10,6 @@ export class Hud {
         this.weaponButtons = new Map();
         this.lobbyMap = null;
         this.chatLogs = [$('bw-chat-log')];
-        this.teamPortraits = new Map(); // "index|look" -> portrait element (kept between redraws: no flicker)
     }
 
     show(on) {
@@ -161,161 +160,197 @@ export class Hud {
         this.lobbyMap = null;
     }
 
-    // ------------------------------------------------------------ game over
+    // ------------------------------------------------------------ results
 
-    /** The end: winner, podium, ranking. actions: again, menu, view (hide the panel and look at the island). */
+    goals(tour, showStars = false) {
+        const list = el('ol', 'stage-goals', tour.goals.map((goal, i) => {
+            const star = icon('star');
+            const earned = showStars && i < tour.stars;
+            const item = el('li', earned ? 'earned' : '', [star, el('span', null, goal)]);
+            if (showStars) item.setAttribute('aria-label', goal + (earned ? ' – erreicht' : ' – nicht erreicht'));
+            return item;
+        }));
+        return el('div', 'battle-goals', [el('b', null, tour.title), list]);
+    }
+
+    /** Keep the panel while inspecting the island. Returning must never award XP or advance the tour again. */
     gameOver(result, myTeam, actions) {
-        const layer = $('layer-over');
-        layer.hidden = false;
+        const { tour, quick } = actions;
         const teams = [...(result.teams ?? [])].sort((a, b) => (a.placement || 99) - (b.placement || 99));
-        const won = !result.aborted && result.winnerTeam !== null && result.winnerTeam !== undefined && result.winnerTeam === myTeam;
-        const title = result.aborted ? 'Abgebrochen' : !result.winnerName ? 'Unentschieden' : won ? 'Sieg!' : myTeam === null ? 'Vorbei!' : 'Verloren!';
-        const sub = result.aborted
-            ? 'Das Spiel wurde vorzeitig beendet.'
-            : !result.winnerName ? 'Kein Hase hat überlebt.'
-                : won ? `${result.winnerName} gewinnt – Ehre den Löffelohren!` : `${result.winnerName} gewinnt. Nächstes Mal klappt’s!`;
+        const winner = teams.find(t => t.index === result.winnerTeam);
+        const mine = teams.find(t => t.index === myTeam && !t.isBot);
+        const won = !!winner && mine === winner && !result.aborted;
+        const title = result.aborted ? 'Abgebrochen' : !result.winnerName ? 'Unentschieden' : won ? 'Sieg!' : mine ? 'Niederlage' : 'Spielende';
+        const sub = result.aborted ? 'Die Partie wurde vorzeitig beendet.' : !result.winnerName ? 'Kein Hase hat überlebt.' : `${result.winnerName} gewinnt!`;
+        const heading = el('header', 'result-head', [
+            winner ? portrait(winner, { size: 78 }) : icon('swords'),
+            el('div', null, [el('h2', 'title', title), el('p', null, sub)]),
+            winner ? icon('trophy') : null,
+        ]);
 
-        const podium = el('div', 'podium');
-        const order = [teams[1], teams[0], teams[2]];
-        const classes = ['second', 'first', 'third'];
-        order.forEach((t, i) => {
-            if (!t) return;
-            const avatar = portrait(t, { size: i === 1 ? 92 : 74, level: (t.levelAfter || t.level) || null, className: 'podium-portrait' });
-            podium.append(el('div', `place ${classes[i]}`, [
-                el('div', 'who', [avatar, el('b', null, t.name), el('small', null, `${t.kills} K.O. · ${t.damage} Schaden`)]),
-                el('div', 'block', String(t.placement || '–')),
-            ]));
-        });
-
-        const table = el('table', 'table');
-        table.innerHTML = '<thead><tr><th>Platz</th><th>Team</th><th class="num">K.O.</th><th class="num">Schaden</th></tr></thead>';
+        const table = el('table', 'result-table');
+        table.innerHTML = '<thead><tr><th>Platz</th><th>Team</th><th>K.O.</th><th>Schaden</th></tr></thead>';
         const body = el('tbody');
         for (const t of teams) {
-            const tr = el('tr', t.index === myTeam ? 'is-me' : null);
-            const sw = el('span', 'swatch');
-            sw.style.setProperty('--c', t.color);
+            const tr = el('tr', t === mine ? 'is-me' : '');
+            tr.style.setProperty('--team', t.color);
             tr.append(
-                el('td', 'rank', t.placement > 0 ? `${t.placement}.` : '–'),
-                el('td', null, el('div', 'teamcell', [sw, el('span', null, `${t.name}${t.isBot ? ' (Bot)' : ''}`)])),
-                el('td', 'num', String(t.kills)),
-                el('td', 'num', String(t.damage)));
+                el('td', null, t.placement > 0 ? `${t.placement}.` : '–'),
+                el('td', null, el('div', null, [
+                    portrait(t, { size: 36 }),
+                    el('b', null, t.name),
+                    t === mine || t.isBot ? el('small', null, t === mine ? 'Du' : 'Bot') : null,
+                ])),
+                el('td', null, t.kills),
+                el('td', null, t.damage));
             body.append(tr);
         }
         table.append(body);
-
-        const panel = el('section', 'panel', [
-            el('div', 'over-head', [el('div', 'crown', result.aborted ? '🏳️' : won ? '🏆' : result.winnerName ? '🥕' : '🤝'), el('h2', 'title', title), el('p', 'lead muted', sub)]),
-            podium,
-            this.xpGain(teams.find(t => t.index === myTeam && !t.isBot), result.aborted),
-            table,
-            el('div', 'panel-foot', [
-                actions.view ? button('Insel ansehen', { className: 'btn ghost', iconName: 'eye', onClick: () => actions.view() }) : null,
-                el('span', 'spacer'),
-                button('Zum Menü', { className: 'btn', iconName: 'home', onClick: () => actions.menu() }),
-                button('Nochmal!', { className: 'btn big primary', iconName: 'refresh', onClick: () => actions.again() }),
-            ]),
+        const again = button(tour?.next ? 'Nächste Etappe' : quick ? 'Nochmal' : 'Neues Spiel', {
+            className: 'btn primary', iconName: tour?.next ? 'arrow-right' : quick ? 'refresh' : 'play',
+        });
+        const foot = el('div', 'panel-foot', [
+            actions.view ? button(null, { className: 'round-btn', title: 'Insel ansehen', iconName: 'eye', onClick: actions.view }) : null,
+            el('span', 'spacer'),
+            button(tour ? 'Zur Inseltour' : 'Zum Menü', { iconName: 'home', onClick: actions.menu }),
+            again,
         ]);
-        layer.replaceChildren(panel);
+        again.onclick = async () => {
+            foot.inert = true;
+            again.disabled = true;
+            try {
+                await actions.again();
+            } finally {
+                foot.inert = false;
+                again.disabled = false;
+            }
+        };
+        const panel = el('section', 'panel battle-result', [
+            heading,
+            tour ? this.goals(tour, true) : null,
+            this.xpGain(mine, result.aborted),
+            teams.length ? table : null,
+            foot,
+        ]);
+        $('layer-over').replaceChildren(panel);
+        this.showResults(true);
     }
 
-    /** What the match brought the own team: XP, a level up, new things for the wardrobe. */
     xpGain(mine, aborted) {
-        if (!mine) return null;
-        if (aborted || !mine.xpGained) return el('div', 'xp-gain is-none', [el('span', 'muted', aborted ? 'Abgebrochene Spiele bringen keine XP.' : 'Diesmal gab es keine XP.')]);
+        if (!mine || aborted) return null;
+        if (!mine.xpGained) return el('p', 'result-xp', 'Diesmal gab es keine XP.');
         const up = mine.levelAfter > mine.levelBefore;
-        const unlocked = mine.unlocked ?? [];
-        const kinds = { fur: 'Fell', outfit: 'Hut', face: 'Gesicht', frame: 'Rahmen' };
-        const box = el('div', `xp-gain${up ? ' is-up' : ''}`, [
-            portrait(mine, { size: 64, level: mine.levelAfter, className: up ? 'pop' : '' }),
-            el('div', 'xp-text', [
-                el('b', 'xp-plus', `+${mine.xpGained} XP`),
-                up ? el('span', 'levelup', `Level ${mine.levelAfter}!`) : el('span', 'muted', `Level ${mine.levelAfter}`),
-            ]),
+        const gain = el('div', 'result-xp', [
+            icon('sparkles'),
+            el('strong', null, `+${mine.xpGained} XP`),
+            el('span', up ? 'levelup' : '', `${up ? 'Aufstieg auf ' : ''}Level ${mine.levelAfter}`),
         ]);
-        if (unlocked.length) {
-            box.append(el('div', 'unlocks', [
-                el('small', null, 'Neu im Kleiderschrank:'),
-                el('div', 'row', unlocked.slice(0, 6).map(u => el('span', 'unlock', [portrait({ ...mine, [u.kind]: u.key }, { size: 40 }), el('span', null, [el('b', null, u.name), el('small', null, kinds[u.kind] ?? '')])]))),
-            ]));
+        if (mine.unlocked?.length) {
+            const kinds = { fur: 'Fell', outfit: 'Hut', face: 'Gesicht', frame: 'Rahmen' };
+            const list = el('div', 'result-unlocks', [el('b', null, 'Neu im Kleiderschrank')]);
+            for (const u of mine.unlocked) {
+                const item = el('span', null, [portrait({ ...mine, [u.kind]: u.key }, { size: 36 }), el('span', null, u.name)]);
+                item.title = kinds[u.kind] ?? '';
+                list.append(item);
+            }
+            gain.append(list);
         }
-        return box;
+        return gain;
+    }
+
+    showResults(visible) {
+        $('layer-over').hidden = !visible;
+        $('bw-results').hidden = visible;
+        this.root.hidden = visible;
     }
 
     hideOver() {
         const layer = $('layer-over');
         layer.hidden = true;
         layer.replaceChildren();
+        $('bw-results').hidden = true;
     }
 
     // ------------------------------------------------------------ turn
 
-    turn({ title, sub, color, mine }) {
-        $('bw-turn-title').textContent = title;
-        $('bw-turn-sub').textContent = sub ?? '';
+    turn({ title, sub, color, mine, done }) {
+        write('bw-turn-title', title);
+        write('bw-turn-sub', sub);
         const box = $('bw-turn');
-        box.style.setProperty('--c', color ?? '#9a8a78');
-        box.classList.toggle('is-mine', !!mine);
-        this.root.classList.toggle('is-my-turn', !!mine);
+        box.style.setProperty('--team', color ?? '#9a8a78');
+        box.classList.toggle('is-mine', mine);
+        this.root.classList.toggle('is-finished', done);
     }
 
-    timer(ms) {
+    timer(ms, totalMs) {
         const t = $('bw-timer');
-        if (ms === null) {
-            t.textContent = '–';
-            t.classList.remove('is-urgent');
-            return;
-        }
-        const s = Math.max(0, Math.ceil(ms / 1000));
-        t.textContent = String(s);
-        t.classList.toggle('is-urgent', s <= 5);
+        const seconds = Math.max(0, Math.ceil(ms / 1000));
+        write('bw-timer', ms === null ? '–' : String(seconds));
+        t.classList.toggle('is-urgent', ms !== null && seconds <= 5);
+        t.style.setProperty('--time', share(ms ?? 0, totalMs));
+    }
+
+    challenge(tour, turn, active) {
+        const button = $('bw-challenge');
+        button.hidden = !tour || !active;
+        if (button.hidden) return;
+        const count = turn <= tour.limit ? 3 : turn <= tour.limit * 2 ? 2 : 1;
+        const goal = tour.goals[count - 1];
+        if (button.dataset.goal === goal) return;
+        button.dataset.goal = goal;
+        button.replaceChildren(...Array.from({ length: count }, () => icon('star')), el('span', null, goal));
+        button.setAttribute('aria-label', `Für ${count} ${count === 1 ? 'Stern' : 'Sterne'} · ${goal}. Alle Etappenziele ansehen`);
     }
 
     wind(windX, windZ, maxWind, cameraYaw) {
         const strength = Math.hypot(windX, windZ);
-        const share = maxWind > 0 ? Math.min(1, strength / maxWind) : 0;
-        const windYaw = Math.atan2(windX, windZ);
-        // up on the screen is the direction the camera looks; turning right lowers the yaw
-        const screen = -(windYaw - cameraYaw);
+        const screen = cameraYaw - Math.atan2(windX, windZ);
         const arrow = $('bw-wind-arrow');
         arrow.style.transform = `rotate(${screen}rad)`;
         arrow.style.opacity = strength < 0.05 ? '0.25' : '1';
-        $('bw-wind-fill').style.width = `${share * 100}%`;
-        $('bw-wind-text').textContent = strength < 0.05 ? 'Windstill' : `Wind ${strength.toFixed(1).replace('.', ',')}`;
+        $('bw-wind-fill').style.width = share(strength, maxWind);
+        write('bw-wind-text', strength < 0.05 ? 'Windstill' : `Wind ${strength.toFixed(1).replace('.', ',')}`);
     }
 
     stamina(value, max, visible) {
         $('bw-stamina').hidden = !visible;
-        $('bw-stamina-fill').style.width = `${Math.max(0, Math.min(1, value / max)) * 100}%`;
+        $('bw-stick').hidden = !visible || value <= 0.001;
+        $('bw-stamina-fill').style.width = share(value, max);
+        write('bw-distance', `${value.toFixed(1).replace('.', ',')} m`);
     }
 
-    teams(teams, bunnies, currentTeam) {
+    teams(teams, bunnies, currentTeam, myTeam) {
+        // Keep the nodes alive for smooth health transitions, stable scroll position and cached portraits.
         const box = $('bw-teams');
-        box.replaceChildren(el('h2', null, 'Teams'));
-        // bunnies may be an iterator (Map.values()): read it once, not once per team
         const all = [...bunnies];
-        for (const t of teams) {
+        if (box.children.length !== teams.length) box.replaceChildren();
+        teams.forEach((t, i) => {
             const own = all.filter(b => b.team === t.index);
-            const hp = own.reduce((sum, b) => sum + Math.max(0, b.health), 0);
-            const max = own.reduce((sum, b) => sum + b.maxHealth, 0) || 1;
-            const alive = own.filter(b => b.alive !== false && b.health > 0).length;
-            const key = `${t.index}|${t.fur}|${t.outfit}|${t.face}|${t.frame}|${t.color}`;
-            let face = this.teamPortraits.get(key);
-            if (!face) {
-                face = portrait(t, { size: 30, level: t.level || null, className: 'mini' });
-                this.teamPortraits.set(key, face);
+            const hp = own.reduce((sum, b) => sum + (b.alive ? Math.max(0, b.health) : 0), 0);
+            const max = own.reduce((sum, b) => sum + b.maxHealth, 0);
+            const alive = own.filter(b => b.alive && b.health > 0).length;
+            let row = box.children[i];
+            if (!row) {
+                row = el('div', 'battle-team', [
+                    portrait(t, { size: 42, className: 'mini' }),
+                    el('div', 'team-info', [
+                        el('div', 'team-name', [el('b', null, t.name), t.index === myTeam || t.isBot ? el('small', null, t.index === myTeam ? 'Du' : 'Bot') : null]),
+                        el('span', 'meter', el('i')),
+                    ]),
+                    el('div', 'team-life', [el('strong'), el('span')]),
+                ]);
+                row.style.setProperty('--team', t.color);
+                box.append(row);
             }
-            const fill = el('i');
-            fill.style.width = `${(hp / max) * 100}%`;
-            fill.style.background = t.color;
-            // what the team got from crates and has not used yet
-            const effects = (t.effects ?? []).map(e => el('span', `fx-badge fx-${e}`, e === 'double' ? '×2' : e === 'turbo' ? 'Turbo' : e));
-            const row = el('div', `hteam${t.index === currentTeam ? ' is-current' : ''}${t.out ? ' is-out' : ''}`, [
-                el('div', 'head', [face, el('span', 'name', t.name + (t.isBot ? ' · Bot' : '')), ...effects, el('span', null, String(hp))]),
-                el('div', 'bar', fill),
-                el('small', null, `${alive} Hasen${t.kills > 0 ? ` · ${t.kills} K.O.` : ''}`),
-            ]);
-            box.append(row);
-        }
+            const extras = (t.effects ?? []).map(e => e === 'double' ? '×2' : e === 'turbo' ? 'Turbo' : e).join(' ');
+            row.classList.toggle('is-current', t.index === currentTeam);
+            row.classList.toggle('is-out', t.out || !alive);
+            row.querySelector('.meter i').style.width = share(hp, max);
+            row.querySelector('.team-life strong').textContent = String(hp);
+            row.querySelector('.team-life span').textContent = extras || `${alive}/${own.length}`;
+            row.classList.toggle('has-bonus', !!extras);
+            row.title = `${t.name} · ${hp} LP · ${alive} von ${own.length} am Leben · ${t.kills} K.O.`;
+        });
     }
 
     weapons(weapons, team, selectedId, enabled, onSelect) {
@@ -324,13 +359,12 @@ export class Hud {
             bar.replaceChildren();
             this.weaponButtons.clear();
             weapons.forEach((w, i) => {
-                const b = el('button', 'weapon');
+                const b = el('button', 'loadout-item');
                 b.type = 'button';
-                b.title = w.kind === 'Teleport'
-                    ? `${w.name} – buddelt deinen Hasen an eine andere Stelle${w.ammo === 0 ? ' (nur aus Kisten)' : ''}`
-                    : `${w.name} – ${w.damage} Schaden, Radius ${String(w.radius).replace('.', ',')} m${w.wind ? ', windanfällig' : ''}${w.ammo === 0 ? ' (nur aus Kisten)' : ''}`;
-                if (w.ammo === 0) b.classList.add('is-crate-only');
-                b.append(el('span', 'key', String(i + 1)), weaponIcon(w.kind, w.name), el('span', 'nm', w.name), el('span', 'ammo', ''));
+                const info = w.kind === 'Teleport' ? 'Grabe dich an eine freie Stelle'
+                    : `${w.damage} Schaden · ${String(w.radius).replace('.', ',')} m Radius${w.wind ? ' · Wind beachten' : ''}`;
+                b.title = `${w.name} · ${info}${w.ammo === 0 ? ' · Nur aus Kisten' : ''}`;
+                b.append(el('span', 'key', i < 9 ? String(i + 1) : ''), weaponIcon(w.kind, w.name), el('span', 'ammo'));
                 b.onclick = () => onSelect(w.id);
                 bar.append(b);
                 this.weaponButtons.set(w.id, b);
@@ -339,8 +373,16 @@ export class Hud {
         for (const w of weapons) {
             const b = this.weaponButtons.get(w.id);
             const left = ammoLeft(w, team);
-            b.querySelector('.ammo').textContent = left < 0 ? '∞' : String(left);
-            b.classList.toggle('is-on', w.id === selectedId);
+            const active = w.id === selectedId;
+            const ammo = b.querySelector('.ammo');
+            if (ammo.dataset.count !== String(left)) {
+                ammo.dataset.count = String(left);
+                ammo.replaceChildren(left < 0 ? '∞' : left === 0 && w.ammo === 0 ? icon('box') : String(left));
+                b.setAttribute('aria-label', `${w.name} · ${left < 0 ? 'unbegrenzt' : left === 0 ? 'nicht verfügbar' : left + ' übrig'}`);
+            }
+            if (active && !b.classList.contains('is-on') && !this.root.hidden) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            b.classList.toggle('is-on', active);
+            b.setAttribute('aria-pressed', String(active));
             b.disabled = !enabled || left === 0;
         }
     }
@@ -348,36 +390,68 @@ export class Hud {
     resetWeapons() {
         this.weaponButtons.clear();
         $('bw-weapons').replaceChildren();
+        $('bw-teams').replaceChildren();
     }
 
-    power(value, charging) {
-        $('bw-power-fill').style.width = `${Math.round(value * 100)}%`;
-        $('bw-power').classList.toggle('is-charging', charging);
+    power(value, charging, preview) {
+        const meter = $('bw-power');
+        meter.classList.toggle('is-charging', charging);
+        const current = charging ? value : preview;
+        $('bw-power-fill').style.transform = `scaleX(${current})`;
+        $('bw-notch').style.left = share(preview, 1);
+        write('bw-power-number', `${Math.round(current * 100)} %`);
+        write('bw-power-label', charging ? 'Kraft' : 'Vorschau');
     }
 
-    /** The bird's-eye view is on (the round HUD button shows it). */
     birdsEye(on) {
         const button = $('bw-btn-bird');
-        if (button && button.classList.contains('is-on') !== !!on) button.classList.toggle('is-on', !!on);
+        if (button.classList.contains('is-on') === !!on) return;
+        button.classList.toggle('is-on', !!on);
+        button.setAttribute('aria-pressed', String(!!on));
     }
 
-    aimInfo(text) {
-        $('bw-aiminfo').textContent = text;
+    controls({ canAim, mine, targeting, charged, weapon, angle, tip, fireLabel, disabled, canSurrender }) {
+        $('bw-console').hidden = !mine;
+        $('bw-tips').hidden = !mine;
+        $('bw-btn-surrender').hidden = !canSurrender;
+        if (!mine) return;
+        write('bw-tip', tip);
+        $('bw-console').classList.toggle('retreat', !canAim);
+        $('bw-btn-fire').disabled = disabled;
+        $('bw-pitch-down').hidden = $('bw-pitch-up').hidden = targeting;
+        $('bw-power').hidden = !charged;
+        const label = $('bw-btn-fire').querySelector('span');
+        if (label.textContent !== fireLabel) label.textContent = fireLabel;
+        write('bw-equipped', weapon?.name ?? 'Keine Munition');
+        write('bw-aiminfo', angle);
     }
 
-    controls(canFire, canSkip, fireLabel) {
-        const fire = $('bw-btn-fire');
-        fire.disabled = !canFire;
-        fire.querySelector('span').textContent = fireLabel ?? 'Feuer';
-        $('bw-btn-skip').disabled = !canSkip;
+    impact(text) {
+        const tag = $('bw-impact');
+        clearTimeout(this.impactTimer);
+        tag.hidden = !text;
+        if (!text) return;
+        tag.textContent = text;
+        this.impactTimer = setTimeout(() => { tag.hidden = true; }, 2300);
+    }
+
+    openChat(open, focus = false) {
+        $('bw-chat').hidden = !open;
+        const button = $('bw-btn-chat');
+        button.setAttribute('aria-expanded', String(open));
+        if (!open) return;
+        button.classList.remove('has-message');
+        $('bw-chat-log').scrollTop = $('bw-chat-log').scrollHeight;
+        if (focus && !$('bw-chat-form').hidden) $('bw-chat-input').focus();
     }
 
     chat({ name, color, text, system }) {
+        if (!system && !this.root.hidden && $('bw-chat').hidden) $('bw-btn-chat').classList.add('has-message');
         for (const log of this.chatLogs) {
             const line = el('div', `line${system ? ' sys' : ''}`);
             if (!system) {
                 const who = el('strong', null, `${name}: `);
-                who.style.color = color;
+                who.style.setProperty('--team', color);
                 line.append(who);
             }
             line.append(document.createTextNode(text));
@@ -389,7 +463,19 @@ export class Hud {
 
     clearChat() {
         $('bw-chat-log').replaceChildren();
+        $('bw-chat-input').value = '';
+        $('bw-btn-chat').classList.remove('has-message');
+        this.openChat(false);
     }
+}
+
+function write(id, text) {
+    const node = $(id);
+    if (node.textContent !== text) node.textContent = text;
+}
+
+function share(value, max) {
+    return `${max > 0 ? Math.max(0, Math.min(1, value / max)) * 100 : 0}%`;
 }
 
 /** Shots left of a weapon for a team: -1 = unlimited. */

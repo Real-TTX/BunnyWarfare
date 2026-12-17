@@ -1,9 +1,12 @@
-// The menus of the player app over the living island: sign-in, the main menu and its panels
+// The menus of the player app over the illustrated title scene: sign-in, the main menu and its panels
 // (quick match, open matches, new match, leaderboard, profile & team, guide, about).
 import { $, el, icon, button, segmented, field, toast, themeName, LEVEL_NAMES } from './ui.js';
-import { logo, bunnyAvatar, weaponIcon, speakerIcon } from './icons.js';
+import { startScreen, applySettings } from './title.js';
+import { classicSetup } from './side/play.js';
+import { itinerary, tourProgress, totalStars } from './tour.js';
+import { bunnyAvatar, weaponIcon } from './icons.js';
 import { api, session, worlds, ApiError, status } from './api.js';
-import { mapCanvas, mapCanvasByName } from './maps.js';
+import { mapCanvasByName } from './maps.js';
 import { portrait, updatePortrait, levelBadge, sizeBadge } from './avatars.js';
 import { BunnyPreview, lookOf } from './portrait.js';
 import { shotElement } from './thumbs.js';
@@ -12,21 +15,6 @@ const TOKEN_IN_LINK = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 /** How often supply crates fall (Match.CrateRate 0..3). */
 const CRATE_RATES = ['Aus', 'Selten', 'Normal', 'Oft'];
-const BOT_NAMES = ['Rübenräuber', 'Möhrenmafia', 'Kohlkopf-Klan'];
-const BOT_COLORS = ['#2563eb', '#16a34a', '#9333ea'];
-const WILD = {
-    fur: ['tiger', 'zebra', 'neon', 'lava', 'galaxy', 'gold', 'rainbow', 'pink', 'mint', 'spotted', 'ginger', 'black'],
-    outfit: ['viking', 'pirate', 'mohawk', 'crown', 'horns', 'party', 'cowboy', 'astronaut', 'carrot', 'tophat', 'bandana'],
-    face: ['sunglasses', 'eyepatch', 'warpaint', 'mustache', 'lasers', 'scar', 'goggles', 'monocle'],
-    frame: ['fire', 'galaxy', 'gold', 'legend', 'silver'],
-};
-
-/** A random wild look for a computer bunny of the quick match (shown only; the server dresses the real bots). */
-function randomBotLook(i) {
-    const pick = list => list[Math.floor(Math.random() * list.length)];
-    return { fur: pick(WILD.fur), outfit: pick(WILD.outfit), face: pick(WILD.face), frame: pick(WILD.frame), color: BOT_COLORS[i % BOT_COLORS.length] };
-}
-
 /** Shows the message of an ApiError at its field (when it has one of these inputs) or as a toast. */
 function showError(error, inputs = {}) {
     const message = error instanceof ApiError || error?.message ? error.message : 'Das hat nicht geklappt.';
@@ -56,7 +44,28 @@ export class Menu {
         this.panel = null;
         this.refreshTimer = 0;
         this.home = null;
+        document.addEventListener('click', e => {
+            if (e.target.closest('#menu button, #layer-auth button, #layer-panel button') && !e.target.closest('.sound-btn')) this.app.sound.tick();
+        }, true);
         window.addEventListener('keydown', e => {
+            if (this.classic) return;
+            if (['ArrowDown', 'ArrowUp'].includes(e.key) && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                const choices = [...document.querySelectorAll('.title-screen:not([hidden]) .mode-button')];
+                if (choices.length) {
+                    const index = choices.indexOf(document.activeElement);
+                    const next = index < 0 && e.key === 'ArrowUp' ? -1 : index + (e.key === 'ArrowDown' ? 1 : -1);
+                    choices[(next + choices.length) % choices.length].focus();
+                    e.preventDefault();
+                }
+            }
+            if (e.key === 'Escape' && this.island) {
+                this.endPreview();
+                return;
+            }
+            if (e.key === 'Escape' && !$('layer-auth').hidden && this.authMode) {
+                this.showAuth();
+                return;
+            }
             if (e.key === 'Escape' && this.panel && !$('layer-panel').hidden) {
                 e.preventDefault();
                 this.closePanel();
@@ -74,6 +83,8 @@ export class Menu {
     }
 
     blur(mode) {
+        $('title-art').hidden = mode === 'none' || (mode === 'strong' && !this.panel);
+        $('title-art').classList.toggle('dimmed', mode === 'strong');
         const stage = $('bw-stage');
         stage.classList.toggle('is-soft', mode === 'soft');
         stage.classList.toggle('is-blurred', mode === 'strong');
@@ -86,19 +97,23 @@ export class Menu {
     }
 
     openPanel(kind, content) {
+        this.stopClassic();
         clearInterval(this.refreshTimer);
-        if (!content.contains(this.preview?.container)) this.disposePreview();
+        if (!this.preview || !content.contains(this.preview.container)) this.disposePreview();
         const layer = $('layer-panel');
+        $('layer-auth').hidden = true;
         layer.replaceChildren(content);
         layer.hidden = false;
         $('menu').hidden = true;
         this.panel = kind;
         this.blur('strong');
-        const first = content.querySelector('input, button.btn.primary');
-        if (first && matchMedia('(pointer: fine)').matches) setTimeout(() => first.focus(), 60);
+        content.tabIndex = -1;
+        content.focus({ preventScroll: true });
     }
 
     closePanel(toMenu = true) {
+        this.stopClassic();
+        this.endPreview();
         clearInterval(this.refreshTimer);
         this.disposePreview();
         const layer = $('layer-panel');
@@ -128,28 +143,23 @@ export class Menu {
         this.blur('soft');
         const layer = $('layer-auth');
         layer.hidden = false;
-        const wrap = el('div', 'stack', [el('div', 'auth-logo', logo())]);
-        wrap.style.alignItems = 'center';
-        wrap.style.width = '100%';
-        if (session.mode === 'unreachable') {
-            wrap.append(this.unreachablePanel());
-            layer.replaceChildren(wrap);
+        this.authMode = mode;
+        layer.classList.remove('title-screen');
+        if (session.mode === 'unreachable' && (!api.isApp || status.value === 'update')) {
+            layer.replaceChildren(this.unreachablePanel());
             return;
         }
-
-        const kind = mode ?? 'login';
-        const panel = el('section', 'panel narrow');
-        const tabs = el('div', 'tabs row center');
-        const tab = (label, value) => {
-            const c = el('button', `chip${kind === value ? ' is-on' : ''}`, label);
-            c.type = 'button';
-            c.onclick = () => this.showAuth(value);
-            return c;
-        };
-        tabs.append(tab('Anmelden', 'login'));
-        if (session.canRegister) tabs.append(tab('Registrieren', 'register'));
-        if (session.guests) tabs.append(tab('Als Gast', 'guest'));
-
+        if (!mode) {
+            this.home = null;
+            startScreen(this, layer);
+            return;
+        }
+        const kind = mode;
+        const panel = el('section', 'panel narrow sign-in');
+        panel.append(el('div', 'panel-head', [
+            button(null, { className: 'round-btn', iconName: 'back', title: 'Zurück (Esc)', onClick: () => this.showAuth() }),
+            el('h2', 'title small', { login: 'Anmelden', register: 'Konto erstellen', guest: 'Als Gast spielen' }[kind]),
+        ]));
         const inputs = {};
         const form = el('form', 'stack');
         form.noValidate = true;
@@ -164,7 +174,7 @@ export class Menu {
             submitIcon = 'user';
         } else if (kind === 'guest') {
             inputs.name = field('Dein Name', { maxLength: 24, autocomplete: 'nickname', placeholder: 'So sehen dich die anderen' });
-            form.append(inputs.name.row, el('p', 'hint', 'Ohne Passwort und ohne Rangliste. Aus dem Gast wird später mit einem Klick ein Konto – Level und Kleiderschrank bleiben.'));
+            form.append(inputs.name.row, el('p', 'hint', 'Als Gast spielst du ohne Rangliste. Bei der späteren Anmeldung mit einem neuen Konto behältst du Level und Outfits.'));
             submitText = 'Als Gast spielen';
             submitIcon = 'play';
         } else {
@@ -187,13 +197,12 @@ export class Menu {
                 }
             });
         });
-        panel.append(tabs.children.length > 1 ? tabs : el('div'), form);
+        panel.append(form);
         if (kind === 'login' && api.isApp) panel.append(this.browserSignIn());
         if (kind === 'login' && !session.canRegister) panel.append(el('p', 'hint', 'Neue Konten legt die Administration an.'));
         if (api.isApp) panel.append(this.serverLine());
-        wrap.append(panel);
-        layer.replaceChildren(wrap);
-        setTimeout(() => (inputs.displayName ?? inputs.name ?? inputs.loginName).input.focus(), 80);
+        layer.replaceChildren(panel);
+        if (matchMedia('(pointer: fine)').matches) (inputs.displayName ?? inputs.name ?? inputs.loginName).input.focus({ preventScroll: true });
     }
 
     /** Apps: sign in on the master's page in the system browser (MatIdentity too); the app waits for the confirmation. */
@@ -221,13 +230,13 @@ export class Menu {
 
     /** Apps: which master the app plays on, and the ways to another one or offline. */
     serverLine() {
-        const name = session.serverName ?? session.server ?? 'Offline';
+        const name = session.serverName ?? session.server;
         return el('div', 'server-line', [
             el('span', `net-badge is-${session.mode}`, session.mode === 'online' ? 'Online' : 'Offline'),
-            el('span', 'muted', name),
+            name && el('span', 'muted', name),
             el('span', 'spacer'),
             button('Server', { className: 'btn small', iconName: 'server', onClick: () => this.showServers() }),
-            button('Offline spielen', { className: 'btn small', iconName: 'gamepad', onClick: () => this.app.reconnect(null) }),
+            session.mode !== 'offline' && button('Offline spielen', { className: 'btn small', iconName: 'gamepad', onClick: () => this.app.reconnect(null) }),
         ]);
     }
 
@@ -240,9 +249,10 @@ export class Menu {
             el('p', 'muted', session.server ?? ''),
             el('div', 'panel-foot', [
                 button('Nochmal', { className: 'btn', iconName: 'refresh', onClick: () => this.app.reconnect() }),
-                button('Anderer Server', { className: 'btn', iconName: 'server', onClick: () => this.showServers() }),
+                button('Klassik 2D', { className: 'btn', iconName: 'gamepad', onClick: () => this.showClassic() }),
+                api.isApp && button('Anderer Server', { className: 'btn', iconName: 'server', onClick: () => this.showServers() }),
                 el('span', 'spacer'),
-                button('Offline spielen', { className: 'btn primary', iconName: 'gamepad', onClick: () => this.app.reconnect(null) }),
+                api.isApp && button('Offline spielen', { className: 'btn primary', iconName: 'gamepad', onClick: () => this.app.reconnect(null) }),
             ]),
         ]);
     }
@@ -295,7 +305,7 @@ export class Menu {
         });
         const offline = button('Offline spielen', { className: 'btn', iconName: 'gamepad', onClick: () => this.app.reconnect(null) });
         const lead = session.mode === 'offline'
-            ? 'Du spielst gerade offline auf diesem Gerät – gegen Bots oder abwechselnd zu mehreren.'
+            ? 'Du spielst auf diesem Gerät gegen Bots.'
             : `Du spielst auf ${session.serverName ?? session.server ?? '–'}.`;
         const panel = el('section', 'panel', [
             this.head('Server'),
@@ -307,164 +317,219 @@ export class Menu {
         this.openPanel('servers', panel);
     }
 
-    // ------------------------------------------------------------ main menu
+    // ------------------------------------------------------------ title screen
 
-    async showMain() {
+    applySettings() {
+        applySettings(this.app);
+    }
+
+    get tourKey() {
+        return `bunnywarfare.tour.1:${session.server ?? 'offline'}:${session.player?.id}`;
+    }
+
+    showMain() {
         const layer = $('menu');
         $('layer-auth').hidden = true;
         this.closePanel(false);
         layer.hidden = false;
         this.blur('soft');
-        if (!layer.dataset.built || layer.dataset.player !== String(session.player?.id)) this.buildMain(layer);
+        startScreen(this, layer, session.player);
         this.loadHome();
     }
 
-    buildMain(layer) {
-        layer.dataset.built = '1';
-        layer.dataset.player = String(session.player?.id ?? '');
-        const p = session.player;
-
-        const avatar = portrait(p, { size: 46, level: p.level ?? 1 });
-        avatar.dataset.me = '';
-        const chip = el('button', 'player-chip', [avatar, el('span', 'name', [document.createTextNode(p.displayName), el('small', null, p.teamName)])]);
-        chip.type = 'button';
-        chip.title = 'Profil & Kleiderschrank';
-        chip.onclick = () => this.showProfile();
-        // online or offline, and on which master (in the app a click changes the server)
-        const online = session.mode === 'online';
-        const net = el('button', `net-badge is-${session.mode}`, online ? (session.serverName ?? 'Online') : 'Offline');
-        net.type = 'button';
-        net.title = api.isApp ? 'Server wechseln' : (session.server ?? '');
-        if (api.isApp) net.onclick = () => this.showServers();
-        const top = el('div', 'menu-top', [
-            chip,
-            el('span', 'spacer'),
-            net,
-            p.isAdmin && online ? el('a', 'btn small', [icon('shield'), el('span', null, 'Administration')]) : null,
-            online ? button(null, { className: 'round-btn', iconName: 'logout', title: 'Abmelden', onClick: () => this.app.signOut() }) : null,
-        ]);
-        const adminLink = top.querySelector('a.btn');
-        if (adminLink) {
-            adminLink.href = `${api.isApp ? session.server : ''}/Admin`;
-            if (api.isApp) adminLink.target = '_blank';
-        }
-
-        const card = (cls, iconNode, title, sub, onClick) => {
-            const b = el('button', `mcard ${cls}`, [el('span', 'mc-orb', el('span', 'mc-icon', iconNode)), el('span', 'mc-title', title), el('span', 'mc-sub', sub)]);
-            b.type = 'button';
-            b.onclick = () => {
-                this.app.sound.tick?.();
-                onClick();
-            };
-            return b;
-        };
-        const cards = el('div', 'menu-cards', [
-            card('carrot', weaponIcon('Projectile'), 'Schnellspiel', 'Gegen Bots', () => this.showQuick()),
-            card('sky', icon('globe'), 'Online', 'Mit Freunden spielen', () => this.showOnline()),
-            card('leaf', icon('plus'), 'Neues Spiel', 'Eigene Regeln', () => this.showCreate()),
-            card('plum', icon('trophy'), 'Rangliste', 'Die besten Löffel', () => this.showLeaderboard()),
-        ]);
-        const small = el('div', 'menu-small', [
-            button('Profil', { className: 'btn small', iconName: 'user', onClick: () => this.showProfile() }),
-            button('Kleiderschrank', { className: 'btn small', iconName: 'sparkles', onClick: () => this.showProfile('wardrobe') }),
-            button('Anleitung', { className: 'btn small', iconName: 'book', onClick: () => this.showGuide() }),
-        ]);
-
-        const sound = button(null, { className: 'round-btn sound-btn', title: 'Ton an/aus' });
-        sound.append(speakerIcon());
-        const syncSound = () => {
-            sound.classList.toggle('is-off', this.app.sound.muted);
-            sound.title = this.app.sound.muted ? 'Ton ist aus' : 'Ton ist an';
-        };
-        sound.onclick = () => {
-            this.app.sound.toggle();
-            syncSound();
-        };
-        syncSound();
-        const stats = el('div', 'stats-card');
-        stats.dataset.stats = '';
-        const version = el('button', 'ver', `BUNNYWARFARE · ${session.version}`);
-        version.type = 'button';
-        version.onclick = () => this.showAbout();
-        const foot = el('div', 'menu-foot', [el('div', 'stack', [stats, el('div', 'row', [sound])]), version]);
-        const announce = el('div', 'announce');
-        announce.hidden = true;
-        announce.dataset.announce = '';
-
-        layer.replaceChildren(top, logo(), announce, cards, small, foot);
-    }
-
     async loadHome() {
+        const player = session.player;
         try {
             const home = await api.get('/home');
+            if (session.player !== player) return;
             this.home = home;
             const layer = $('menu');
             const me = layer.querySelector('[data-me]');
             if (me && home.player) {
-                Object.assign(session.player, home.player);
-                updatePortrait(me, session.player, home.player.level);
+                Object.assign(player, home.player);
+                updatePortrait(me, player, home.player.level);
+                const stats = home.stats;
+                me.closest('button').querySelector('small').textContent =
+                    `Level ${player.level} · ${player.xp} XP${stats?.gamesWon ? ' · ' + stats.gamesWon + (stats.gamesWon === 1 ? ' Sieg' : ' Siege') : ''}`;
             }
             const announce = layer.querySelector('[data-announce]');
             if (announce) {
                 announce.hidden = !home.announcement;
                 announce.replaceChildren(icon('bell'), el('span', null, home.announcement ?? ''));
             }
-            const stats = layer.querySelector('[data-stats]');
-            if (stats) {
-                const s = home.stats ?? {};
-                const grid = el('div', 'stats-grid', [
-                    el('div', null, [el('b', null, String(s.gamesPlayed ?? 0)), el('span', null, 'Spiele')]),
-                    el('div', null, [el('b', null, String(s.gamesWon ?? 0)), el('span', null, 'Siege')]),
-                    el('div', null, [el('b', null, String(s.kills ?? 0)), el('span', null, 'K.O.')]),
-                    el('div', null, [el('b', null, s.rank ? `#${s.rank}` : '–'), el('span', null, 'Rang')]),
-                ]);
-                const list = el('ul', 'history');
-                for (const h of (home.history ?? []).slice(0, 3)) {
-                    const result = h.status === 'Aborted' ? 'abgebr.' : h.placement === 1 ? 'Sieg!' : `${h.placement}. Platz`;
-                    list.append(el('li', null, [el('span', null, h.worldName), h.xpGained > 0 ? el('span', 'xp', `+${h.xpGained} XP`) : null, el('span', h.placement === 1 ? 'win' : null, result)]));
-                }
-                stats.replaceChildren(el('h3', null, [icon('bar-chart'), document.createTextNode('Deine Bilanz')]), grid, list.children.length ? list : el('p', 'hint', 'Noch keine Spiele – auf geht’s!'));
-            }
         } catch (error) {
-            if (error?.status === 401) this.app.signedOut();
+            if (error?.status === 401 && session.player === player) this.app.signedOut();
         }
+    }
+
+    // ------------------------------------------------------------ island tour
+
+    async tourRoute() {
+        const [list, settings] = await Promise.all([worlds(), api.get('/settings')]);
+        if (!list.length) throw new Error('Auf diesem Server gibt es noch keine Inseln.');
+        return itinerary(list, settings.maxTeamsPerMatch);
+    }
+
+    async playStage(index, advance = false) {
+        const route = await this.tourRoute();
+        const next = advance && index < route.length - 1 ? index + 1 : index;
+        if (next > tourProgress(this.tourKey).current) throw new Error('Gewinne zuerst die vorige Etappe.');
+        const quick = route[next];
+        const { token } = await api.post('/matches', quick.tour.rules);
+        await this.app.startMatch(token, { quick });
+    }
+
+    async showTour() {
+        let route;
+        try {
+            route = await this.tourRoute();
+        } catch (error) {
+            this.showMain();
+            showError(error);
+            return;
+        }
+        const { stars, current, total, complete } = tourProgress(this.tourKey);
+        let selected = current;
+        const count = el('span', 'star-bank', [icon('star'), `${total} / ${totalStars}`]);
+        const path = el('div', 'tour-path');
+        const detail = el('div', 'tour-detail');
+        const launch = button('Etappe starten', { className: 'btn big primary', iconName: 'play' });
+        let starting = false;
+        launch.onclick = async () => {
+            starting = launch.disabled = true;
+            try {
+                await this.playStage(selected);
+            } catch (error) {
+                showError(error);
+            } finally {
+                starting = false;
+                launch.disabled = selected > current;
+            }
+        };
+        const select = i => {
+            const { tour, level, bots } = route[i];
+            const { world, name, hint, goals, rules } = tour;
+            selected = i;
+            [...path.children].forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
+            const shot = this.islandView(world);
+            detail.replaceChildren(
+                el('div', 'tour-scene', [shot, el('div', 'scene-title', [el('small', null, tour.title), el('h3', null, name)])]),
+                el('div', 'rules', [
+                    el('span', null, `${bots} × ${LEVEL_NAMES[level]}`),
+                    el('span', null, rules.bunniesPerTeam === 1 ? '1 Hase' : `${rules.bunniesPerTeam} Hasen`),
+                    el('span', null, `${rules.bunnyHealth} LP`),
+                    el('span', null, `${rules.turnSeconds} s`),
+                    el('span', null, 'Kisten · ' + CRATE_RATES[rules.crateRate]),
+                ]),
+                el('p', 'stage-hint', hint),
+                el('ol', 'tour-goals', goals.map((g, n) => el('li', n < stars[i] ? 'earned' : '', [icon('star'), g]))),
+            );
+            launch.querySelector('span').textContent = i > current ? 'Gesperrt' : stars[i] ? 'Erneut spielen' : 'Etappe starten';
+            launch.disabled = starting || i > current;
+        };
+        route.forEach(({ tour }, i) => {
+            const status = i > current ? icon('lock') : el('span', 'tour-stars', [0, 1, 2].map(n => icon('star', n < stars[i] ? 'ico earned' : 'ico')));
+            const b = el('button', `stage-choice${i > current ? ' locked' : ''}`, [
+                el('span', 'stage-number', i + 1), el('b', null, tour.world.name), status,
+            ]);
+            b.type = 'button';
+            b.title = i > current ? 'Gewinne zuerst die vorige Etappe.' : `${stars[i]} von 3 Sternen`;
+            b.onclick = () => select(i);
+            path.append(b);
+        });
+        const panel = el('section', 'panel wide tour', [
+            this.head('Inseltour', { extra: [count] }),
+            el('div', 'tour-body', [
+                el('div', 'tour-list', [
+                    el('h3', 'h3', complete ? (total === totalStars ? 'Alle Sterne gesammelt!' : 'Tour geschafft!') : 'Deine Route'),
+                    path, el('small', 'muted', 'Deine Sterne bleiben auf diesem Gerät.'),
+                ]),
+                detail,
+            ]),
+            el('div', 'panel-foot', [
+                el('span', 'sub', complete ? 'Wiederhole eine Etappe für mehr Sterne.' : 'Jeder Sieg öffnet die nächste Insel. Für Sterne zählen die Züge aller Teams.'),
+                el('span', 'spacer'), launch,
+            ]),
+        ]);
+        select(current);
+        this.openPanel('tour', panel);
+        if (path.scrollWidth > path.clientWidth) path.scrollLeft = path.children[current].offsetLeft - 30;
+    }
+
+    /** The real island on demand. Leave the setup panel mounted so every choice survives the preview. */
+    islandView(w) {
+        const shot = shotElement(w.id, 'shot big');
+        const preview = button('3D', { className: 'preview-action', iconName: 'eye', title: 'Insel in 3D ansehen' });
+        preview.onclick = async () => {
+            await busy(preview, () => this.app.showcase.show(w.id));
+            if (!preview.isConnected) return;
+            if (this.app.showcase.worldName !== w.name) {
+                toast('Vorschau nicht verfügbar.');
+                return;
+            }
+            this.blur('none');
+            const back = button('Zurück', { className: 'btn', iconName: 'back', onClick: () => this.endPreview() });
+            this.island = el('section', 'island-preview', [back, el('h2', null, w.name)]);
+            $('layer-panel').hidden = true;
+            document.body.append(this.island);
+            back.focus();
+        };
+        shot.append(preview);
+        return shot;
+    }
+
+    endPreview() {
+        if (!this.island) return;
+        this.app.showcase.release();
+        this.island.remove();
+        this.island = null;
+        $('layer-panel').hidden = false;
+        this.blur('strong');
+        $('layer-panel').querySelector('.preview-action')?.focus({ preventScroll: true });
+    }
+
+    // ------------------------------------------------------------ local 2D match
+
+    showClassic() {
+        classicSetup(this, session.player);
+    }
+
+    stopClassic() {
+        if (!this.classic) return;
+        this.classic.dispose();
+        this.classic = null;
     }
 
     // ------------------------------------------------------------ quick match
 
-    /** The big picture of the chosen island (quick match): screenshot, name, theme, size, description and hints. */
     featureOf(w) {
         if (!w) {
-            return el('div', 'feature is-random', [
-                el('div', 'shot big dice', el('span', null, '🎲')),
+            return el('div', 'feature', [
+                el('div', 'shot big dice', icon('refresh')),
                 el('div', 'feature-text', [
                     el('h3', 'feature-name', 'Zufallsinsel'),
-                    el('div', 'row', [el('span', 'badge theme', 'Überraschung')]),
-                    el('p', null, 'Irgendeine Insel – mal klein und knackig, mal groß mit Höhlen und Häusern.'),
+                    el('p', null, 'Die Insel wird beim Start ausgelost.'),
                 ]),
             ]);
         }
-        const hints = [
-            w.gravity < 6 ? '🪶 wenig Schwerkraft' : null,
-            w.maxWind >= 4 ? '💨 viel Wind' : w.maxWind <= 1.5 ? '🍃 kaum Wind' : null,
-            w.theme === 'Volcano' ? '🔥 Lava statt Wasser' : null,
-        ].filter(Boolean);
+        const hints = [w.gravity < 6 ? 'Niedrige Schwerkraft' : null,
+            w.maxWind >= 4 ? 'Starker Wind' : w.maxWind <= 1.5 ? 'Kaum Wind' : null,
+            w.theme === 'Volcano' ? 'Lava' : null].filter(Boolean);
         return el('div', 'feature', [
-            shotElement(w.id, 'shot big'),
+            this.islandView(w),
             el('div', 'feature-text', [
                 el('h3', 'feature-name', w.name),
-                el('div', 'row', [el('span', `badge theme theme-${w.theme}`, w.themeName ?? themeName(w.theme)), sizeBadge(w.width), el('span', 'muted', `${Math.round(w.width)} m`)]),
+                el('small', 'muted', [Math.round(w.width) + ' m', ...hints].join(' · ')),
                 w.description ? el('p', null, w.description) : null,
-                hints.length ? el('div', 'hints', hints.map(h => el('span', 'hint-chip', h))) : null,
             ]),
         ]);
     }
 
-    /** A card of an island with its screenshot (quick match, new match). */
     worldCard(w, onPick) {
-        const card = el('button', 'wshot', w
-            ? [shotElement(w.id, 'shot'), el('span', 'wshot-name', [el('b', null, w.name), sizeBadge(w.width)])]
-            : [el('div', 'shot dice', el('span', null, '🎲')), el('span', 'wshot-name', [el('b', null, 'Zufall')])]);
+        const card = el('button', 'wshot', [
+            w ? shotElement(w.id, 'shot') : el('div', 'shot dice', icon('refresh')),
+            el('span', 'wshot-name', [el('b', null, w?.name ?? 'Zufall'), w ? sizeBadge(w.width) : null]),
+        ]);
         card.type = 'button';
         card.dataset.id = w ? String(w.id) : '';
         card.title = w ? `${w.name} · ${w.themeName ?? themeName(w.theme)} · ${Math.round(w.width)} m` : 'Eine zufällige Insel';
@@ -473,93 +538,61 @@ export class Menu {
     }
 
     async showQuick() {
-        const choice = { bots: 1, level: 'Normal', worldId: null, crateRate: 2 };
-        let list = [];
+        let list, settings;
         try {
-            list = await worlds();
+            [list, settings] = await Promise.all([worlds(), api.get('/settings')]);
+            if (!list.length) throw new Error('Auf diesem Server gibt es noch keine Inseln.');
         } catch (error) {
             showError(error);
+            return;
         }
+        const initial = list.find(w => w.name === 'Möhrenwiese') ?? list[0];
+        const maxBots = Math.min(3, settings.maxTeamsPerMatch - 1);
+        const choice = { bots: 1, level: 'Normal', worldId: initial.id, crateRate: 2 };
         const feature = el('div', 'feature-box');
         const grid = el('div', 'wshots');
-        const cards = [];
         const pick = w => {
             choice.worldId = w?.id ?? null;
-            for (const c of cards) c.classList.toggle('is-on', c.dataset.id === (w ? String(w.id) : ''));
+            for (const c of grid.children) {
+                const on = c.dataset.id === String(choice.worldId ?? '');
+                c.classList.toggle('is-on', on);
+                c.setAttribute('aria-pressed', String(on));
+            }
             feature.replaceChildren(this.featureOf(w));
-            if (w && w.name !== this.app.showcase.worldName) this.app.showcase.show(w.id);
         };
-        for (const w of [null, ...list]) {
-            const card = this.worldCard(w, pick);
-            cards.push(card);
-            grid.append(card);
-        }
-
-        // the opponents: up to three computer bunnies in wild looks; a click sets how many
-        const foes = el('div', 'foes');
-        const bots = [0, 1, 2].map(i => randomBotLook(i));
-        const drawFoes = () => {
-            foes.replaceChildren();
-            bots.forEach((look, i) => {
-                const on = i < choice.bots;
-                const b = el('button', `foe${on ? ' is-on' : ''}`, on
-                    ? [portrait(look, { size: 64 }), el('small', null, BOT_NAMES[i])]
-                    : [el('span', 'foe-add', '+'), el('small', null, 'dazu')]);
-                b.type = 'button';
-                b.title = on ? (i === choice.bots - 1 && i > 0 ? 'Diesen Gegner entfernen' : `${i + 1} Gegner`) : `${i + 1} Gegner`;
-                b.onclick = () => {
-                    choice.bots = on && i === choice.bots - 1 && i > 0 ? i : i + 1;
-                    drawFoes();
-                };
-                foes.append(b);
-            });
-        };
-        drawFoes();
-
-        const levels = el('div', 'levels');
-        const levelCards = [['Easy', '🌱', 'Zielt oft daneben'], ['Normal', '🥕', 'Ein fairer Kampf'], ['Hard', '🔥', 'Trifft verdammt gut']].map(([value, emoji, text]) => {
-            const b = el('button', `lvlcard${value === choice.level ? ' is-on' : ''}`, [el('span', 'lvl-emoji', emoji), el('b', null, LEVEL_NAMES[value]), el('small', null, text)]);
-            b.type = 'button';
-            b.onclick = () => {
-                choice.level = value;
-                for (const c of levelCards) c.classList.toggle('is-on', c === b);
-            };
-            levels.append(b);
-            return b;
-        });
-        const crates = segmented(CRATE_RATES.map((label, value) => ({ value, label })), choice.crateRate, v => (choice.crateRate = v));
-
-        const start = button('Los!', { className: 'btn big primary', iconName: 'play' });
+        for (const w of [initial, null, ...list.filter(w => w !== initial)]) grid.append(this.worldCard(w, pick));
+        const setting = (title, name, key, values) => el('div', 'opt', [
+            el('h3', 'tile-head', [icon(name), title]),
+            segmented(values, choice[key], v => choice[key] = v).element,
+        ]);
+        const foes = Array.from({ length: maxBots }, (_, i) => ({ value: i + 1, label: i ? `${i + 1} Teams` : '1 Team' }));
+        const start = button('Spiel starten', { className: 'btn big primary', iconName: 'play' });
         start.onclick = () => busy(start, async () => {
             try {
-                const { token } = await api.post('/matches/quick', { worldId: choice.worldId, bots: choice.bots, level: choice.level, crateRate: choice.crateRate });
-                this.app.startMatch(token, { quick: { bots: choice.bots, level: choice.level, worldId: choice.worldId } });
+                const quick = { ...choice };
+                const { token } = await api.post('/matches/quick', quick);
+                await this.app.startMatch(token, { quick });
             } catch (error) {
                 showError(error);
             }
         });
+        pick(initial);
         const panel = el('section', 'panel wide quick', [
-            this.head('Schnellspiel', { extra: [el('span', 'lead-inline', 'Du gegen die Computer-Hasen – sofort, ohne warten.')] }),
+            this.head('Schnellspiel', { extra: [el('span', 'lead-inline', 'Gegen Bots · 3 Hasen pro Team')] }),
             el('div', 'quick-grid', [
                 el('div', 'quick-main', [
                     feature,
-                    el('div', 'tile', [el('h3', 'tile-head', [icon('sliders'), document.createTextNode('Stärke')]), levels]),
+                    setting('Gegner', 'users', 'bots', foes),
+                    setting('Stärke', 'sliders', 'level', Object.entries(LEVEL_NAMES).map(([value, label]) => ({ value, label }))),
+                    setting('Kisten', 'box', 'crateRate', CRATE_RATES.map((label, value) => ({ value, label }))),
                 ]),
-                el('div', 'quick-side', [
-                    el('div', 'tile', [el('h3', 'tile-head', [icon('globe-map'), document.createTextNode('Insel')]), grid]),
-                    el('div', 'tile-row', [
-                        el('div', 'tile', [el('h3', 'tile-head', [icon('users'), document.createTextNode('Gegner')]), foes]),
-                        el('div', 'tile', [el('h3', 'tile-head', [icon('box'), document.createTextNode('Kisten')]), crates.element]),
-                    ]),
-                ]),
+                el('div', 'quick-side', [el('h3', 'h3', [icon('globe-map'), 'Insel wählen']), grid]),
             ]),
-            el('div', 'panel-foot', [el('span', 'sub', 'Kisten fallen ab und zu vom Himmel – hinlaufen lohnt sich!'), el('span', 'spacer'), start]),
+            el('div', 'panel-foot', [el('span', 'sub', 'Schnapp dir die Kisten für Extras, Munition und Leben.'), el('span', 'spacer'), start]),
         ]);
         this.openPanel('quick', panel);
-        const current = list.find(w => w.name === this.app.showcase.worldName);
-        pick(null);
-        if (current) cards.find(c => c.dataset.id === String(current.id))?.scrollIntoView?.({ block: 'nearest' });
     }
+
     // ------------------------------------------------------------ open matches
 
     showOnline() {
@@ -705,7 +738,7 @@ export class Menu {
             bunniesPerTeam: 3,
             bunnyHealth: 100,
             turnSeconds: settings.defaultTurnSeconds,
-            isPublic: true,
+            isPublic: session.mode === 'online',
             crateRate: 2,
         };
         const feature = el('div', 'feature-box small');
@@ -715,7 +748,7 @@ export class Menu {
             choice.worldId = w.id;
             for (const c of cards) c.classList.toggle('is-on', c.dataset.id === String(w.id));
             feature.replaceChildren(this.featureOf(w));
-            if (w.name !== this.app.showcase.worldName) this.app.showcase.show(w.id);
+
         };
         for (const w of list) {
             const c = this.worldCard(w, select);
@@ -730,7 +763,7 @@ export class Menu {
         const turnValues = [...new Set([30, 45, 60, 90, choice.turnSeconds])].sort((a, b) => a - b);
         const pub = el('input');
         pub.type = 'checkbox';
-        pub.checked = true;
+        pub.checked = choice.isPublic;
         pub.onchange = () => (choice.isPublic = pub.checked);
         const open = button('Lobby öffnen', { className: 'btn big primary', iconName: 'play' });
         open.onclick = () => busy(open, async () => {
@@ -743,11 +776,11 @@ export class Menu {
         });
 
         const panel = el('section', 'panel wide create', [
-            this.head('Neues Spiel'),
+            this.head('Eigene Partie'),
             el('div', 'create-grid', [
                 el('div', 'create-left', [feature, el('div', 'tile', [el('h3', 'tile-head', [icon('globe-map'), document.createTextNode('Insel wählen')]), grid])]),
                 el('div', 'create-right', [
-                    el('div', 'tile', [name.row, el('label', 'switch', [pub, el('span', null, 'Öffentlich – unter „Online“ zu finden')])]),
+                    el('div', 'tile', [name.row, session.mode === 'online' ? el('label', 'switch', [pub, el('span', null, 'Öffentlich im Mehrspieler-Menü')]) : null]),
                     el('div', 'tile', [
                         el('h3', 'tile-head', [icon('users'), document.createTextNode('Teams')]),
                         el('div', 'opt', [el('span', 'label', 'Teams'), segmented(teamOptions, choice.maxTeams, v => (choice.maxTeams = v)).element]),
@@ -761,7 +794,7 @@ export class Menu {
                     ]),
                 ]),
             ]),
-            el('div', 'panel-foot', [el('span', 'sub', 'Freunde holst du mit dem Einladungslink in der Lobby dazu.'), el('span', 'spacer'), open]),
+            el('div', 'panel-foot', [el('span', 'sub', session.mode === 'online' ? 'Mit dem Link aus der Lobby kannst du Freunde einladen.' : 'In der Lobby kannst du Bots hinzufügen.'), el('span', 'spacer'), open]),
         ]);
         this.openPanel('create', panel);
         select(list.find(w => w.name === this.app.showcase.worldName) ?? list[0]);
@@ -836,7 +869,7 @@ export class Menu {
                 if (!r) return;
                 const a = portrait(r, { size: i === 1 ? 92 : 74, level: r.level, className: 'podium-portrait' });
                 podium.append(el('div', `place ${classes[i]}`, [
-                    el('div', 'who', [a, el('b', null, r.displayName), el('small', null, `${r.gamesWon} Siege · ${r.kills} K.O.`)]),
+                    el('div', 'who', [a, el('b', null, r.displayName), el('small', null, `${r.gamesWon} ${r.gamesWon === 1 ? 'Sieg' : 'Siege'} · ${r.kills} K.O.`)]),
                     el('div', 'block', String(r.rank)),
                 ]));
             });
@@ -906,7 +939,6 @@ export class Menu {
             try {
                 await work();
                 await api.refreshSession();
-                $('menu').dataset.built = '';
                 toast(okText, 'success');
             } catch (error) {
                 showError(error, inputsByField);
@@ -1019,6 +1051,13 @@ export class Menu {
                     special.length ? el('div', 'rewards', special.map(rewardTile)) : el('p', 'hint', 'Alle Sieg- und K.O.-Belohnungen gehören dir.'),
                     name.row]),
             ]));
+        const recent = this.home?.history?.slice(0, 5);
+        if (recent?.length) {
+            body.append(el('h3', 'h3', [icon('clock'), 'Letzte Partien']), el('ul', 'history', recent.map(h => el('li', null, [
+                el('b', null, h.worldName), el('span', 'xp', '+' + (h.xpGained ?? 0) + ' XP'),
+                h.status === 'Aborted' ? 'Abgebrochen' : h.placement === 1 ? 'Sieg' : h.placement + '. Platz',
+            ]))));
+        }
         const b = button('Speichern', { className: 'btn primary', iconName: 'save' });
         b.onclick = () => busy(b, () => save(() => (session.mode === 'online' ? api.account('PUT', '/account', { displayName: name.input.value }) : api.put('/profile', { displayName: name.input.value, teamName: profile.teamName, teamColor: profile.teamColor })), 'Gespeichert.'));
         foot.append(el('span', 'sub', 'XP gibt es für jedes fertige Spiel: mehr für Siege, K.O. und Schaden.'), el('span', 'spacer'), b);
@@ -1047,15 +1086,20 @@ export class Menu {
         const count = el('span', 'muted');
         const saveButton = button('Anziehen', { className: 'btn primary', iconName: 'save' });
 
+        let saving = false;
         const dirty = () => ['fur', 'outfit', 'face', 'frame'].some(k => draft[k] !== saved[k]);
         const nameOf = (k, key) => kinds.find(x => x.kind === k)?.items.find(i => i.key === key)?.name ?? key;
+        const selectedItems = () => kinds.map(k => k.items.find(i => i.key === draft[k.kind]));
         const refresh = (cheer = false) => {
             updatePortrait(big, { ...draft, color });
             this.preview?.setLook({ ...draft, color });
             if (cheer) this.preview?.play?.('cheer');
             caption.replaceChildren(el('b', null, `${nameOf('fur', draft.fur)} · ${nameOf('outfit', draft.outfit)}`),
-                el('small', null, `${nameOf('face', draft.face)} · Rahmen ${nameOf('frame', draft.frame)}`));
-            saveButton.disabled = !dirty();
+                el('small', null, [nameOf('face', draft.face), `Rahmen ${nameOf('frame', draft.frame)}`].filter(name => name !== 'Nichts').join(' · ')));
+            const locked = selectedItems().find(item => item && !item.unlocked);
+            if (locked) caption.append(el('small', 'try-on', `${locked.name} · ${locked.requirement}`));
+            saveButton.disabled = saving || !dirty() || !!locked;
+            saveButton.querySelector('span').textContent = locked ? 'Nur Vorschau' : 'Anziehen';
         };
         const render = () => {
             const group = kinds.find(k => k.kind === kind);
@@ -1073,13 +1117,7 @@ export class Menu {
                 tile.type = 'button';
                 tile.title = item.unlocked ? item.name : `${item.name} – gesperrt: ${item.requirement}`;
                 tile.onclick = () => {
-                    if (!item.unlocked) {
-                        this.app.sound.tick?.();
-                        toast(`„${item.name}“ ist noch gesperrt – ${item.requirement}.`, 'info');
-                        return;
-                    }
                     draft[kind] = item.key;
-                    this.app.sound.tick?.();
                     render();
                     refresh(true);
                 };
@@ -1105,25 +1143,28 @@ export class Menu {
             render();
             refresh(true);
         };
-        saveButton.onclick = () => busy(saveButton, async () => {
+        saveButton.onclick = async () => {
+            const look = { ...draft };
+            saving = saveButton.disabled = true;
             try {
-                await api.put('/profile/look', { ...draft });
-                Object.assign(saved, draft);
+                await api.put('/profile/look', look);
+                Object.assign(saved, look);
                 await api.refreshSession();
-                $('menu').dataset.built = '';
-                this.preview?.play?.('dance');
-                toast('Schick! So ziehen deine Hasen in die Schlacht.', 'success');
-                refresh();
+                if (stage.isConnected && !dirty()) this.preview?.play?.('dance');
+                toast('Dein neues Outfit ist gespeichert.', 'success');
             } catch (error) {
                 showError(error);
+            } finally {
+                saving = false;
+                if (stage.isConnected) refresh();
             }
-        });
+        };
 
         body.append(el('div', 'wardrobe', [
             el('div', 'wardrobe-left', [stage, el('div', 'row wardrobe-me', [big, caption])]),
             el('div', 'wardrobe-right', [el('div', 'row', [kindRow, el('span', 'spacer'), count]), grid]),
         ]));
-        foot.append(el('span', 'sub', 'Neue Sachen gibt es mit jedem Level – und für Siege und K.O. 🔥 = besonders wild.'), el('span', 'spacer'), shuffle, saveButton);
+        foot.append(el('span', 'sub', 'Probiere alle Looks an. Freigeschaltete Teile kannst du anziehen.'), el('span', 'spacer'), shuffle, saveButton);
         render();
         refresh();
     }
@@ -1137,14 +1178,14 @@ export class Menu {
             for (const p of parts) li.append(typeof p === 'string' && p.startsWith('[') ? el('kbd', null, p.slice(1, -1)) : document.createTextNode(p));
             keys.append(li);
         };
-        k('[W]', '[A]', '[S]', '[D]', ' laufen – jeder Zug hat etwas Ausdauer');
-        k('[Maus ziehen]', ' Kamera drehen = in diese Richtung zielen · ', '[rechte Maustaste]', ' ziehen = genau zielen · ', '[Mausrad]', ' zoomen');
-        k('[↑]', '[↓]', ' oder ', '[R]', '[F]', ' Rohr heben und senken · ', '[Shift]', ' halten = fein zielen');
-        k('Die gepunktete Bahn zeigt, wohin der Schuss fliegt (mit Wind) – das Fadenkreuz, wo er einschlägt; rot = Treffer, blau = Wasser.');
-        k('[Leertaste]', ' halten = Kraft laden, loslassen = Feuer');
-        k('[1]', '–', '[9]', ' Waffe wählen · Luftschlag: Ziel auf der Insel anklicken');
+        k('[W]', '[A]', '[S]', '[D]', ' oder der Stick links bewegen deinen Hasen, solange er Ausdauer hat.');
+        k('Zieh das Bild, um dich zu drehen. Mit ', '[↑]', '[↓]', ' oder den Pfeilen am Winkel änderst du die Flugbahn.');
+        k('Die Punkte zeigen den Flug bei der angezeigten Kraft. Das Fadenkreuz markiert den Einschlag. Rot steht für einen Treffer, Blau für Wasser.');
+        k('Halte ', '[Leertaste]', ' oder die Feuertaste und lass an der weißen Marke los. Bei voller Kraft geht der Schuss automatisch los.');
+        k('[1]', '–', '[9]', ' oder die Symbole unten wechseln die Waffe. Für Möhrenregen und Hasenloch tippst du auf die Karte und bestätigst das Ziel.');
+        k('[Rechte Maustaste]', ' ziehen oder ', '[Shift]', ' halten zum feinen Zielen. Mit dem Mausrad zoomst du.');
         k('[Tab]', ' Zug beenden · ', '[Enter]', ' Chat · ', '[H]', ' Hilfe · ', '[V]', ' Vogelperspektive');
-        k('Kisten fallen ab und zu am Fallschirm vom Himmel: hinlaufen! Holzkiste = Waffen, Herzkiste = Leben, Sternkiste = Extras (Panzerfell, Doppel-Wumms, Turbo-Möhre, Hasenloch). Eine Explosion zerstört Kisten – Waffenkisten knallen dabei selbst.');
+        k('Lauf zu den Kisten am Fallschirm. Holz bringt Munition, ein Herz bringt Leben und ein Stern bringt Extras. Waffenkisten können explodieren.');
         const weapons = [
             ['Projectile', 'Karottenwerfer', 'Fliegt weit, treibt im Wind und gräbt beim Aufschlag einen Krater.'],
             ['Grenade', 'Rübengranate', 'Springt über Hügel und explodiert nach ihrem Zünder. Der Wind ist ihr egal.'],
@@ -1157,11 +1198,16 @@ export class Menu {
         const cards = el('div', 'guide', weapons.map(([kind, name, text, iconName]) => el('div', 'card', [el('h4', null, [weaponIcon(kind, iconName ?? ''), document.createTextNode(name)]), el('p', null, text)])));
         const rules = el('div', 'card', [
             el('h4', null, [icon('info'), document.createTextNode('So läuft eine Runde')]),
-            el('p', null, 'Die Teams sind nacheinander dran, jedes Mal ein anderer Hase. Lauf in Position, ziel, lade die Kraft und feuer. Danach hast du drei Sekunden, um in Deckung zu hoppeln. Wer ins Wasser fällt, ist raus. Das letzte Team mit Hasen gewinnt.'),
+            el('p', null, 'Das letzte Team mit Hasen gewinnt. Die Teams wechseln sich ab. Nach deinem Schuss hast du drei Sekunden, um in Deckung zu hoppeln. Wer ins Wasser fällt, ist raus.'),
         ]);
         const panel = el('section', 'panel wide', [
             this.head('Anleitung'),
-            el('div', 'grid2', [el('div', 'stack', [el('h3', 'h3', [icon('gamepad'), document.createTextNode('Steuerung')]), el('div', 'card', keys), rules]),
+            el('div', 'grid2', [el('div', 'stack', [rules,
+                el('div', 'card', [
+                    el('h4', null, [icon('compass'), 'Inseltour']),
+                    el('p', null, 'Starte auf dem Möhrchen-Atoll und gewinne, um die nächste Insel zu öffnen. Ein Sieg bringt einen Stern. Für den zweiten und dritten zählt, wie schnell du gewinnst. Auch gegnerische Züge zählen.'),
+                ]),
+                el('h3', 'h3', [icon('gamepad'), document.createTextNode('Steuerung')]), el('div', 'card', keys)]),
                 el('div', 'stack', [el('h3', 'h3', [icon('carrot'), document.createTextNode('Waffen')]), cards])]),
         ]);
         this.openPanel('guide', panel);
@@ -1178,8 +1224,8 @@ export class Menu {
             dl.append(el('dt', null, k), el('dd', null, v));
         }
         const panel = el('section', 'panel narrow about', [
-            this.head('Über'),
-            el('div', 'row', [mark, el('div', null, [el('h3', 'h3', 'BunnyWarfare'), el('p', 'muted', 'Karotten werfen, Rüben rollen lassen, Krater graben – die Hasenschlacht im Browser.')])]),
+            this.head('Über das Spiel'),
+            el('div', 'row', [mark, el('div', null, [el('h3', 'h3', 'BunnyWarfare'), el('p', 'muted', 'Karotten werfen, Rüben rollen lassen und die letzte trockene Insel für dein Team erobern.')])]),
             dl,
         ]);
         this.openPanel('about', panel);

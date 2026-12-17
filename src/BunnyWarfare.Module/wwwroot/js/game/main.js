@@ -1,4 +1,4 @@
-// BunnyWarfare for players: one full-screen 3D app. A living island lies behind the menus (Showcase); a match (Match) takes the stage over.
+// BunnyWarfare for players: one full-screen player app. Island previews and lobbies (Showcase) share the stage with the match (Match).
 // Routing below the app's base ("/bunnywarfare/" on the master and in the app shell): "<base>" = the menu, "<base>Play/{token}" = a lobby or a match
 // (history.pushState, no reloads). Where and as whom it plays (a MatGame master, or offline in the app) is api.js's business; the admin area is MatGame's /Admin.
 import { Stage } from './scene.js';
@@ -10,15 +10,25 @@ import { Showcase } from './showcase.js';
 import { Menu } from './menu.js';
 import { Match } from './match.js';
 import { api, session, BASE } from './api.js';
+import { finishStage } from './tour.js';
 import { $, toast } from './ui.js';
 
 const PLAY_PATH = new RegExp(`^${BASE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}Play/([0-9a-f-]{36})/?$`, 'i');
 
-const stage = new Stage($('bw-stage'));
+function initStage() {
+    try {
+        return new Stage($('bw-stage'));
+    } catch {
+        // The local side view uses plain Canvas 2D and also works without WebGL 2.
+        return null;
+    }
+}
+
+const stage = initStage();
 const sound = new Sound();
 const hud = new Hud();
-const floaters = new Floaters($('bw-floaters'), stage.camera);
-const showcase = new Showcase(stage);
+const floaters = stage && new Floaters($('bw-floaters'), stage.camera);
+const showcase = stage && new Showcase(stage);
 
 const app = {
     stage,
@@ -31,15 +41,31 @@ const app = {
     reconnect: server => reconnect(server),
 };
 const menu = new Menu(app);
-const match = new Match({
+const match = stage && new Match({
     stage,
     sound,
     floaters,
     hud,
     me: () => session.player?.id ?? 0,
-    onExit: () => exitMatch(),
+    onExit: () => exitMatch({ returnToTour: !!match.quick?.tour }),
+    onResult: (quick, result, team, turn) => {
+        if (team == null) return;
+        const won = !result.aborted && result.winnerTeam === team;
+        if (won) sound.victory();
+        else if (!result.aborted) sound.defeat();
+        if (!quick?.tour) return;
+        const outcome = finishStage(menu.tourKey, quick.tour, won, turn);
+        if (outcome.temporary) toast('Sterne bleiben nur bis zum Schließen der App erhalten.', 'info');
+        return outcome;
+    },
     onAgain: options => again(options),
-    onRoom: room => menu.blur(room.status === 'Lobby' ? 'strong' : 'none'),
+    onRoom: room => {
+        const lobby = room.status === 'Lobby';
+        menu.blur(lobby ? 'strong' : 'none');
+        if (!lobby || !match.quick) $('bw-loading').hidden = true;
+        if (lobby && !match.quick) showcase.show();
+        if (!lobby) document.title = `${room.worldName} · BunnyWarfare`;
+    },
     beforeWorld: () => showcase.release(),
 });
 
@@ -57,18 +83,28 @@ async function startMatch(token, options = {}) {
     if (match.active) await match.leave();
     menu.hideAll();
     menu.blur('strong');
-    if (tokenInPath() !== token) history.pushState({ token }, '', `${BASE}Play/${token}`);
+    $('bw-loading').hidden = false;
+    sound.inMatch = true;
+    if (tokenInPath() !== token) {
+        history.pushState({ token, quick: options.quick, owner: menu.tourKey }, '', `${BASE}Play/${token}`);
+    } else if (history.state?.token === token && history.state.owner === menu.tourKey) {
+        options.quick ??= history.state.quick;
+    }
     document.title = 'Lobby · BunnyWarfare';
     await match.start(token, options);
+    // If auto-start failed, leave the regular lobby controls available.
+    if (match.token === token) $('bw-loading').hidden = true;
 }
 
-async function exitMatch({ push = true } = {}) {
+async function exitMatch({ push = true, returnToTour = false } = {}) {
+    $('bw-loading').hidden = true;
+    sound.inMatch = false;
     if (match.active) await match.leave();
     document.title = 'BunnyWarfare';
     if (push && location.pathname !== BASE) history.pushState({}, '', BASE);
-    showcase.show(null, { force: !showcase.active });
-    if (session.signedIn) menu.showMain();
-    else showSignIn();
+    if (!session.signedIn) showSignIn();
+    else if (returnToTour) await menu.showTour();
+    else menu.showMain();
 }
 
 async function again(options) {
@@ -79,9 +115,11 @@ async function again(options) {
         return;
     }
     try {
-        const { token } = await api.post('/matches/quick', { worldId: quick.worldId ?? null, bots: quick.bots, level: quick.level });
-        await match.leave();
-        showcase.show(null, { force: true });
+        if (quick.tour) {
+            const won = !match.state.result?.aborted && match.state.result?.winnerTeam === match.state.myTeam?.index;
+            return await menu.playStage(quick.tour.index, won);
+        }
+        const { token } = await api.post('/matches/quick', quick);
         await startMatch(token, { quick });
     } catch (error) {
         toast(error.message);
@@ -89,6 +127,7 @@ async function again(options) {
 }
 
 window.addEventListener('popstate', () => {
+    if (!stage) return;
     const token = tokenInPath();
     if (token && token !== match.token) startMatch(token);
     else if (!token && match.active) exitMatch({ push: false });
@@ -133,24 +172,26 @@ async function reconnect(server) {
     } catch (error) {
         toast(error.message);
     }
-    showcase.show(null, { force: true });
+    showcase.release();
     if (session.signedIn) menu.showMain();
     else showSignIn();
 }
 
 // ---------------------------------------------------------------- input and the buttons of the HUD
 
-const input = new Input(stage.renderer.domElement, {
+const input = stage && new Input(stage.renderer.domElement, {
     keyDown: (code, e) => {
         if (match.active && match.world) return match.keyDown(code, e);
         return false;
     },
     keyUp: code => (match.active && match.world ? match.keyUp(code) : false),
     rotate: (dx, dy, button, shift) => {
-        if (match.active && match.world && !match.aimDrag(dx, dy, button, shift)) stage.rig.rotate(dx, dy);
+        if (menu.island) showcase.takeControl();
+        if (menu.island || (match.active && match.world && !match.aimDrag(dx, dy, button, shift))) stage.rig.rotate(dx, dy);
     },
     zoom: delta => {
-        if (match.active && match.world) stage.rig.zoom(delta);
+        if (menu.island) showcase.takeControl();
+        if (menu.island || (match.active && match.world)) stage.rig.zoom(delta);
     },
     click: (x, y) => {
         if (match.active && match.world) match.click(x, y);
@@ -158,31 +199,24 @@ const input = new Input(stage.renderer.domElement, {
 });
 
 function wireHud() {
-    const fire = $('bw-btn-fire');
-    fire.addEventListener('pointerdown', e => {
-        e.preventDefault();
-        match.startCharge();
-    });
-    fire.addEventListener('pointerup', () => match.releaseCharge());
-    fire.addEventListener('pointerleave', () => match.releaseCharge());
     $('bw-btn-skip').onclick = () => match.skip();
     $('bw-btn-bird').onclick = () => match.toggleBird();
-    $('bw-btn-help').onclick = () => ($('bw-help').hidden = !$('bw-help').hidden);
-    $('bw-help-close').onclick = () => ($('bw-help').hidden = true);
-    $('bw-btn-menu').onclick = () => ($('bw-dropdown').hidden = !$('bw-dropdown').hidden);
+    $('bw-btn-help').onclick = () => match.help();
+    $('bw-help-close').onclick = () => match.help(false);
+    $('bw-btn-menu').onclick = () => match.menu();
     const soundButton = $('bw-btn-sound');
     soundButton.classList.toggle('is-off', sound.muted);
-    soundButton.onclick = () => soundButton.classList.toggle('is-off', sound.toggle());
+    soundButton.onclick = () => sound.toggle();
     $('bw-btn-full').onclick = () => {
         if (document.fullscreenElement) document.exitFullscreen();
         else document.documentElement.requestFullscreen?.().catch(() => {});
     };
     $('bw-btn-surrender').onclick = () => {
-        $('bw-dropdown').hidden = true;
+        match.menu(false);
         $('bw-confirm').hidden = false;
     };
     $('bw-btn-leave').onclick = () => {
-        $('bw-dropdown').hidden = true;
+        match.menu(false);
         exitMatch();
     };
     $('bw-confirm-no').onclick = () => ($('bw-confirm').hidden = true);
@@ -209,13 +243,15 @@ let previous = performance.now();
 function frame(now) {
     const dt = Math.max(0, Math.min(0.05, (now - previous) / 1000)); // the first frame stamp can lie before "previous"
     previous = now;
+    requestAnimationFrame(frame);
+    // The full-screen illustration covers the 3D stage in the title menu.
+    if (!match.active && !$('title-art').hidden) return;
     const playing = match.active && match.frame(dt, now, input);
     if (!playing) {
         showcase.update(dt, now / 1000);
         floaters.update(dt);
     }
     stage.render();
-    requestAnimationFrame(frame);
 }
 
 // ---------------------------------------------------------------- start
@@ -238,9 +274,15 @@ function hideSplash() {
 }
 
 async function boot() {
+    menu.applySettings();
+    await loadSprite();
+    if (!stage) {
+        hideSplash();
+        menu.showAuth();
+        return;
+    }
     wireHud();
     requestAnimationFrame(frame);
-    await loadSprite();
     try {
         await api.connect();
     } catch (error) {
@@ -249,8 +291,6 @@ async function boot() {
         showSignIn();
         return;
     }
-    // the island first (behind the sign-in too), but never wait for it longer than a few seconds
-    await Promise.race([showcase.show(), new Promise(resolve => setTimeout(resolve, 4000))]);
     hideSplash();
     if (session.signedIn) afterSignIn();
     else showSignIn();

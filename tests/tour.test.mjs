@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { itinerary, tourProgress, finishStage, totalStars } from '../src/BunnyWarfare.Module/wwwroot/js/game/tour.js';
+
+const worlds = ['Meadow', 'Desert', 'Autumn', 'Snow', 'Moon', 'Jungle', 'Volcano']
+    .map((theme, i) => ({ id: i + 10, name: 'Karte ' + i, theme }));
+const route = itinerary(worlds, 6);
+const store = new Map();
+Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true, writable: true,
+    value: { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) },
+});
+
+test('Seven private stages, each with a matching biome and a legal lobby', () => {
+    assert.equal(route.length, 7);
+    for (const [i, entry] of route.entries()) {
+        const { rules } = entry.tour;
+        assert.equal(entry.worldId, worlds[i].id);
+        assert.equal(rules.worldId, entry.worldId);
+        assert.equal(rules.isPublic, false);
+        assert.equal(rules.maxTeams, entry.bots + 1);
+        assert.ok(rules.bunniesPerTeam >= 1 && rules.bunniesPerTeam <= 6);
+        assert.ok(rules.turnSeconds >= 15 && rules.turnSeconds <= 120);
+        assert.ok(rules.bunnyHealth >= 25 && rules.bunnyHealth <= 300);
+        assert.ok(rules.crateRate >= 0 && rules.crateRate <= 3);
+    }
+});
+
+test('Servers with fewer teams, renamed worlds or missing biomes support the full tour', () => {
+    assert.deepEqual(itinerary([], 2), []);
+    const limited = itinerary(worlds.slice(0, 1), 2);
+    assert.equal(limited.length, route.length);
+    assert.ok(limited.every(stage => stage.bots === 1 && stage.worldId === worlds[0].id));
+    const named = { id: 21, name: 'Möhrchen-Atoll', theme: 'Meadow' };
+    assert.equal(itinerary([...worlds, named], 6)[0].worldId, named.id);
+});
+
+test('Only victories unlock stages and personal bests survive replays', () => {
+    const key = 'player1';
+    const { tour } = route[0];
+    const play = (won, turn) => finishStage(key, tour, won, turn);
+    assert.equal(play(false, 1).stars, 0);
+    assert.equal(tourProgress(key).current, 0);
+    assert.equal(play(true, tour.limit * 2 + 1).stars, 1);
+    assert.equal(tourProgress(key).current, 1);
+    assert.equal(play(true, tour.limit * 2).stars, 2);
+    assert.equal(play(true, tour.limit).stars, 3);
+    assert.equal(play(false, 5).next, false);
+    assert.equal(tourProgress(key).total, 3);
+    assert.equal(tourProgress('player2').total, 0);
+});
+
+test('Completing the last stage ends the tour, without a non-existent next match', () => {
+    for (const { tour } of route) {
+        const outcome = finishStage('complete', tour, true, 1);
+        assert.equal(outcome.next, tour.index < route.length - 1);
+    }
+    assert.equal(tourProgress('complete').total, totalStars);
+    assert.equal(tourProgress('complete').complete, true);
+});
+
+test('Corrupt or disabled browser storage does not block play', () => {
+    store.set('broken', 'broken');
+    assert.equal(tourProgress('broken').total, 0);
+    const storage = globalThis.localStorage;
+    try {
+        delete globalThis.localStorage;
+        assert.equal(finishStage('temporary', route[0].tour, true, 3).temporary, true);
+        assert.equal(tourProgress('temporary').current, 1);
+    } finally {
+        globalThis.localStorage = storage;
+    }
+});

@@ -17,8 +17,10 @@ const QUIPS = ['Für die Möhre!', 'Jetzt gibt\'s Salat!', 'Ohren steif!', 'Hopp
 const CHARGE_SECONDS = 1.5;
 const MOVE_INTERVAL = 100;     // ms between Move messages
 const AIM_INTERVAL = 200;      // ms between AimAt messages
+const NO_INPUT = { isDown: () => false };
 
 const r3 = v => Math.round(v * 1000) / 1000;
+const degrees = r => Math.round(r * 180 / Math.PI);
 /** Weapons that are aimed by a click on the island (not by angle and power). */
 const isTargetWeapon = kind => kind === 'Airstrike' || kind === 'Teleport';
 const CRATE_QUIPS = ['Meins!', 'Juhu, eine Kiste!', 'Geschenk!', 'Ohh, was ist da drin?', 'Danke, Himmel!'];
@@ -44,7 +46,9 @@ export class Match {
         this.hub = null;
         this.active = false;
         this.hover = null;
+        this.touch = matchMedia('(pointer: coarse)');
         this.reset();
+        this.wireControls();
         // where the pointer is over the island: the airstrike and the Hasenloch show their target there before the click
         const canvas = this.stage.renderer.domElement;
         canvas.addEventListener('pointermove', e => { this.hover = { x: e.clientX, y: e.clientY }; });
@@ -52,6 +56,9 @@ export class Match {
     }
 
     reset() {
+        this.walking = false;
+        this.stick = null;
+        this.tilt = 0;
         this.state = {
             room: null,
             world: null,
@@ -81,10 +88,11 @@ export class Match {
             pendingTurns: [],
             pendingOver: null,
             result: null,
-            quickDone: false,
+            quickPending: false,
             hudClock: 0,
             fullClock: 0,
-            overHidden: false,
+            blocked: false,
+            skipping: false,
         };
     }
 
@@ -98,8 +106,13 @@ export class Match {
         this.quick = quick;
         this.active = true;
         this.reset();
+        this.state.quickPending = !!quick;
         this.hud.clearChat();
         this.hud.resetWeapons();
+        $('bw-chat-form').hidden = session.mode === 'offline';
+        const goals = $('bw-goals');
+        goals.hidden = !quick?.tour;
+        goals.replaceChildren(...(quick?.tour ? [this.hud.goals(quick.tour)] : []));
         const transport = api.transport();
         if (!transport) {
             toast('Keine Verbindung zum Server.');
@@ -112,7 +125,7 @@ export class Match {
         this.offs = [];
         on('Room', room => { this.applyRoom(room); });
         on('Turn', update => {
-            if (this.state.playback) this.state.pendingTurns.push(update);
+            if (this.state.playback) this.state.pendingTurns.push({ update, received: performance.now() });
             else this.applyTurn(update);
         });
         on('Moved', moved => { this.onMoved(moved); });
@@ -157,15 +170,18 @@ export class Match {
         this.state.world?.dispose();
         this.state.world = null;
         this.hud.show(false);
+        this.hud.impact(null);
+        this.cancelInput();
         this.hud.hideLobby();
         this.hud.hideOver();
-        $('bw-help').hidden = true;
-        $('bw-dropdown').hidden = true;
+        this.help(false);
+        this.menu(false);
         $('bw-confirm').hidden = true;
         this.guide?.dispose();
         this.guide = null;
         this.stage.rig.followRate = 5;
         this.stage.rig.autoDistance = 0;
+        this.stage.rig.aimOffset = this.stage.rig.shownOffset = 0;
         this.stage.rig.manualZoom = false;
         this.stage.rig.manualPitch = false;
         this.stage.rig.autoPitch = 0;
@@ -191,10 +207,20 @@ export class Match {
     }
 
     async join() {
+        const hub = this.hub;
         try {
-            const room = await this.hub.invoke('Join', this.token);
+            const room = await hub.invoke('Join', this.token);
+            if (this.hub !== hub) return;
+            // Both transports broadcast a lobby update before Join resolves. Only auto-start
+            // the room once, and keep the loading screen until Start or a recoverable error.
+            if (this.state.quickPending && room.status === 'Lobby') {
+                await this.quickStart(room);
+                return;
+            }
+            this.state.quickPending = false;
             this.applyRoom(room);
         } catch (e) {
+            if (this.hub !== hub) return;
             toast(errorText(e));
             this.ctx.onExit();
         }
@@ -216,11 +242,11 @@ export class Match {
     applyRoom(room) {
         const state = this.state;
         state.room = room;
+        if (state.quickPending && room.status === 'Lobby') return;
         this.ctx.onRoom?.(room);
         if (room.status === 'Lobby') {
             this.hud.show(false);
             this.hud.lobby(room, this.ctx.me(), this.lobbyActions);
-            this.quickStart(room);
             return;
         }
         this.hud.hideLobby();
@@ -231,18 +257,26 @@ export class Match {
     async quickStart(room) {
         const quick = this.quick;
         const state = this.state;
-        if (!quick || state.quickDone || room.hostPlayerId !== this.ctx.me() || room.slots.length !== 1) return;
-        state.quickDone = true;
+        const hub = this.hub;
+        state.room = room;
         try {
+            if (room.hostPlayerId !== this.ctx.me() || room.slots.length !== 1) return;
             const bots = Math.max(1, Math.min(room.maxTeams - 1, quick.bots ?? 1));
-            for (let i = 0; i < bots; i++) await this.call('AddBot', quick.level ?? 'Normal');
+            for (let i = 0; i < bots; i++) {
+                await this.call('AddBot', quick.level ?? 'Normal');
+                if (hub !== this.hub) return;
+            }
             await this.call('Start');
         } catch {
-            // the toast already said why
+            // call() already told the player why. Keep the latest lobby snapshot usable.
+        } finally {
+            state.quickPending = false;
+            if (hub === this.hub && state.room.status === 'Lobby') this.applyRoom(state.room);
         }
     }
 
     buildGame(game) {
+        const received = performance.now();
         const state = this.state;
         state.playback?.finish();
         state.playback = null;
@@ -252,16 +286,16 @@ export class Match {
         this.guide?.dispose();
         state.world = new World(this.stage, game);
         this.guide = new AimGuide(state.world.group);
-        this.stage.setCenterShift(0.08);
+        this.stage.setCenterShift(0.035);
         state.weapons = game.weapons;
         state.gravity = game.world.gravity;
         state.lastTurnNumber = -1;
         this.hud.resetWeapons();
-        this.applyTurn({ turn: game.turn, bunnies: game.bunnies, teams: game.teams, crates: game.crates });
-        this.stage.rig.distance = 10;
-        this.stage.rig.pitch = 0.42;
+        this.applyTurn({ turn: game.turn, bunnies: game.bunnies, teams: game.teams, crates: game.crates }, received);
+        this.stage.rig.distance = 7.8;
+        this.stage.rig.pitch = 0.22;
         this.stage.rig.focus(this.focusPoint(), true);
-        this.hud.show(true);
+        this.hud.show($('layer-over').hidden);
     }
 
     currentBunny() {
@@ -273,13 +307,13 @@ export class Match {
         return this.state.teams.find(t => t.index === index);
     }
 
-    applyTurn(update) {
+    applyTurn(update, received = performance.now()) {
         const state = this.state;
         const world = state.world;
         if (!world) return;
         const turn = update.turn;
         state.turn = turn;
-        state.turnAt = performance.now();
+        state.turnAt = received;
         state.teams = update.teams;
         world.setTeams(update.teams);
         world.setBunnies(update.bunnies);
@@ -288,26 +322,32 @@ export class Match {
         state.myTeam = update.teams.find(t => t.playerId === this.ctx.me()) ?? null;
         const bunny = this.currentBunny();
         world.marker.attach(turn.phase === 'Over' ? null : bunny);
+        // A knockback or a tunnel can take us far from the last position sent before firing.
+        // Retreat must start at the server's new position, even though the turn number is unchanged.
+        state.lastSent = bunny ? { x: bunny.position.x, y: bunny.position.y, z: bunny.position.z, at: 0 } : null;
 
         if (turn.number !== state.lastTurnNumber) {
             state.lastTurnNumber = turn.number;
-            state.charging = false;
-            state.power = 0;
+            this.cancelInput();
+            this.walking = false;
             state.awaitingShot = false;
+            state.skipping = false;
             state.airTarget = null;
+            state.blocked = false;
             this.guide?.hide();
             for (const b of world.bunnies.values()) {
                 b.setAim(null);
                 if (b !== bunny && b.alive) b.play?.('idle');
             }
             if (bunny) {
-                state.lastSent = { x: bunny.position.x, y: bunny.position.y, z: bunny.position.z, at: 0 };
                 if (this.isMine()) {
                     this.stage.rig.yaw = bunny.yaw;
                     this.stage.rig.manualZoom = false;
                     this.stage.rig.manualPitch = false;
+                    this.stage.rig.distance = 7.8;
+                    this.stage.rig.pitch = 0.22;
+                    state.aimExtra = 0;
                     this.sound.ping();
-                    toast('Du bist dran!', 'success');
                 }
                 if (turn.phase === 'Aiming') bunny.say?.(QUIPS[Math.floor(Math.random() * QUIPS.length)]);
             }
@@ -341,11 +381,12 @@ export class Match {
     isMine() {
         const s = this.state;
         const t = s.turn;
-        return !!(t && s.myTeam && t.team === s.myTeam.index && (t.phase === 'Aiming' || t.phase === 'Retreat') && !s.playback && this.currentBunny()?.alive);
+        return !!(t && s.myTeam && !s.skipping && !s.awaitingShot && !s.result && t.team === s.myTeam.index
+            && (t.phase === 'Aiming' || t.phase === 'Retreat') && !s.playback && this.currentBunny()?.alive);
     }
 
     canAim() {
-        return this.isMine() && this.state.turn.phase === 'Aiming' && !this.state.awaitingShot;
+        return this.isMine() && this.state.turn.phase === 'Aiming';
     }
 
     onMoved(m) {
@@ -383,13 +424,18 @@ export class Match {
         const s = this.state;
         const world = s.world;
         if (!world) return;
-        s.charging = false;
-        s.power = 0;
+        this.cancelInput();
         s.awaitingShot = false;
         this.guide?.hide();
         for (const b of world.bunnies.values()) b.setAim(null);
         if (s.turn) s.turn = { ...s.turn, phase: 'Resolving' };
-        world.bunnies.get(result.shooterId)?.play?.('fire');
+        const shooter = world.bunnies.get(result.shooterId);
+        const mine = shooter && shooter.team === s.myTeam?.index;
+        let damage = 0, knockouts = 0;
+        const report = () => {
+            const score = [damage ? `${damage} Schaden` : '', knockouts ? `${knockouts} K.O.` : ''].filter(Boolean);
+            this.hud.impact(score.join('  ·  '));
+        };
         s.playback?.finish();
         const stage = this.stage;
         s.playback = new ShotPlayback(world, result, {
@@ -400,10 +446,19 @@ export class Match {
                 this.sound.boom(e.radius);
             },
             damage: (e, bunny) => {
-                bunny.hurt(e.amount); // bigger hits, more slapstick
                 this.floaters.add(bunny.position, `−${e.amount}`);
+                if (mine && bunny.team !== shooter.team) {
+                    damage += e.amount;
+                    report();
+                }
             },
-            death: (e, bunny) => this.floaters.add(bunny.position, e.cause === 'water' ? (world.theme === 'Volcano' ? 'Brutzel!' : 'Plumps!') : 'K.O.', 'ko'),
+            death: (e, bunny) => {
+                this.floaters.add(bunny.position, e.cause === 'water' ? (world.theme === 'Volcano' ? 'Brutzel!' : 'Plumps!') : 'K.O.', 'ko');
+                if (mine && bunny.team !== shooter.team) {
+                    knockouts++;
+                    report();
+                }
+            },
             splash: point => {
                 world.effects.splash(point);
                 this.sound.splash();
@@ -494,7 +549,7 @@ export class Match {
         s.playback = null;
         const turns = s.pendingTurns;
         s.pendingTurns = [];
-        for (const t of turns) this.applyTurn(t);
+        for (const { update, received } of turns) this.applyTurn(update, received);
         if (s.pendingOver) {
             const over = s.pendingOver;
             s.pendingOver = null;
@@ -504,7 +559,15 @@ export class Match {
 
     showOver(result) {
         const s = this.state;
+        if (s.result) return;
         s.result = result;
+        this.cancelInput();
+        this.menu(false);
+        this.help(false);
+        this.hud.openChat(false);
+        this.hud.impact(null);
+        $('bw-confirm').hidden = true;
+        this.guide?.hide();
         if (s.turn) s.turn = { ...s.turn, phase: 'Over' };
         s.world?.marker.attach(null);
         // the winners dance, the others watch
@@ -514,13 +577,13 @@ export class Match {
                 b.play?.(b.team === result.winnerTeam ? 'dance' : 'idle');
             }
         }
+        const tour = this.ctx.onResult?.(this.quick, result, s.myTeam?.index, s.turn?.number);
         this.hud.gameOver(result, s.myTeam?.index ?? null, {
+            tour,
+            quick: this.quick,
             again: () => this.ctx.onAgain({ quick: this.quick }),
             menu: () => this.ctx.onExit(),
-            view: s.world ? () => {
-                this.hud.hideOver();
-                s.overHidden = true;
-            } : null,
+            view: s.world ? () => this.hud.showResults(false) : null,
         });
         this.refreshHud(true);
     }
@@ -547,22 +610,27 @@ export class Match {
         return s.charging ? s.power : s.lastPower[s.weaponId] ?? DEFAULT_POWER;
     }
 
-    startCharge() {
-        if (!this.canAim()) return;
+    startCharge(source) {
+        if (!this.canAim() || this.state.charging || this.inputBlocked()) return;
         const weapon = this.selectedWeapon();
         if (!weapon) return;
         if (isTargetWeapon(weapon.kind) || weapon.kind === 'Hitscan') {
             this.fire(1);
             return;
         }
-        this.state.charging = true;
+        this.state.charging = source;
         this.state.chargeStart = performance.now();
     }
 
-    releaseCharge() {
-        if (!this.state.charging) return;
+    releaseCharge(source = this.state.charging) {
+        if (!this.state.charging || source !== this.state.charging) return;
+        const power = this.chargePower(performance.now());
         this.state.charging = false;
-        this.fire(this.state.power);
+        if (!this.inputBlocked()) this.fire(power);
+    }
+
+    chargePower(now) {
+        return Math.max(0.05, Math.min(1, (now - this.state.chargeStart) / 1000 / CHARGE_SECONDS));
     }
 
     async fire(power) {
@@ -586,6 +654,7 @@ export class Match {
             tx = s.airTarget.x;
             tz = s.airTarget.z;
         }
+        this.flushMove(this.currentBunny(), performance.now(), true);
         s.awaitingShot = true;
         if (!isTargetWeapon(weapon.kind) && weapon.kind !== 'Hitscan') s.lastPower[weapon.id] = Math.max(0.05, power);
         try {
@@ -598,13 +667,13 @@ export class Match {
     selectWeapon(id) {
         const s = this.state;
         const weapon = s.weapons.find(w => w.id === id);
-        if (!weapon || ammoLeft(weapon, s.myTeam) === 0) return;
+        if (!this.canAim() || !weapon || ammoLeft(weapon, s.myTeam) === 0) return;
         s.weaponId = id;
         s.charging = false;
         s.power = 0;
-        if (!isTargetWeapon(weapon.kind)) s.airTarget = null;
-        if (weapon.kind === 'Airstrike' && this.isMine()) toast('Luftschlag: Ziel auf der Insel anklicken, dann Feuer.', 'info');
-        if (weapon.kind === 'Teleport' && this.isMine()) toast('Hasenloch: Ziel auf der Insel anklicken, dann Buddeln.', 'info');
+        s.airTarget = null;
+        s.blocked = false;
+        this.sound.tick();
         this.equip();
         this.refreshHud(true);
     }
@@ -657,6 +726,9 @@ export class Match {
         if (input.isDown('KeyS')) dir.sub(forward);
         if (input.isDown('KeyD')) dir.add(right);
         if (input.isDown('KeyA')) dir.sub(right);
+        if (this.stick && Math.hypot(this.stick.x, this.stick.y) > 0.18) {
+            dir.addScaledVector(right, this.stick.x).addScaledVector(forward, -this.stick.y);
+        }
         const now = performance.now();
         if (dir.lengthSq() < 1e-6) {
             this.flushMove(bunny, now, true);
@@ -713,50 +785,168 @@ export class Match {
         s.lastSent = { x: bunny.position.x, y: bunny.position.y, z: bunny.position.z, at: now };
     }
 
-    // ---------------------------------------------------------------- input (called by the app while a match is open)
+    // ------------------------------------------------------------ keyboard, pointer and touch
+
+    wireControls() {
+        const fire = $('bw-btn-fire');
+        fire.addEventListener('pointerdown', e => {
+            if (e.button !== 0 || !this.canAim()) return;
+            e.preventDefault();
+            fire.setPointerCapture(e.pointerId);
+            this.startCharge(`pointer-${e.pointerId}`);
+        });
+        fire.addEventListener('pointerup', e => this.releaseCharge(`pointer-${e.pointerId}`));
+        fire.addEventListener('lostpointercapture', e => {
+            if (this.state.charging === `pointer-${e.pointerId}`) this.cancelInput();
+        });
+        fire.addEventListener('contextmenu', e => e.preventDefault());
+        window.addEventListener('blur', () => this.cancelInput());
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.cancelInput();
+        });
+
+        for (const [id, step] of [['bw-pitch-down', -1], ['bw-pitch-up', 1]]) {
+            const button = $(id);
+            button.addEventListener('pointerdown', e => {
+                if (e.button !== 0 || !this.canAim()) return;
+                e.preventDefault();
+                button.setPointerCapture(e.pointerId);
+                this.tilt = step;
+                this.adjustPitch(step * Math.PI / 180);
+                this.tiltAt = performance.now() + 230;
+            });
+            button.addEventListener('lostpointercapture', () => { this.tilt = 0; });
+            button.addEventListener('contextmenu', e => e.preventDefault());
+        }
+
+        const stick = $('bw-stick');
+        const move = e => {
+            if (!stick.hasPointerCapture(e.pointerId)) return;
+            const r = stick.getBoundingClientRect();
+            const x = e.clientX - r.left - r.width / 2;
+            const y = e.clientY - r.top - r.height / 2;
+            const k = Math.max(r.width * 0.32, Math.hypot(x, y));
+            this.stick = { x: x / k, y: y / k };
+            stick.querySelector('i').style.transform = `translate(${x / k * 76}%, ${y / k * 76}%)`;
+        };
+        stick.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            stick.setPointerCapture(e.pointerId);
+            move(e);
+        });
+        stick.addEventListener('pointermove', move);
+        stick.addEventListener('lostpointercapture', () => this.releaseStick());
+
+        $('bw-results').onclick = () => this.hud.showResults(true);
+        $('bw-challenge').onclick = () => this.help(true);
+        $('bw-btn-full').hidden = !document.fullscreenEnabled;
+        $('bw-btn-chat').onclick = () => this.toggleChat();
+        $('bw-chat-input').addEventListener('focus', () => this.cancelInput());
+        $('bw-chat-input').addEventListener('keydown', e => {
+            if (e.code === 'Escape') this.hud.openChat(false);
+        });
+        document.addEventListener('pointerdown', e => {
+            if (!this.active || !this.world) return;
+            if (!e.target.closest('#bw-chat, #bw-btn-chat')) this.hud.openChat(false);
+            if (!e.target.closest('#bw-dropdown, #bw-btn-menu')) this.menu(false);
+        });
+    }
+
+    adjustPitch(delta) {
+        this.state.pitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, this.state.pitch + delta));
+    }
+
+    releaseStick() {
+        this.stick = null;
+        $('bw-stick').querySelector('i').style.transform = '';
+    }
+
+    cancelInput() {
+        this.tilt = 0;
+        this.releaseStick();
+        this.state.charging = false;
+        this.state.power = 0;
+    }
+
+    toggleChat() {
+        this.menu(false);
+        this.cancelInput();
+        this.hud.openChat($('bw-chat').hidden, true);
+    }
+
+    help(open = $('bw-help').hidden) {
+        if (open) {
+            this.cancelInput();
+            this.menu(false);
+            this.hud.openChat(false);
+        }
+        $('bw-help').hidden = !open;
+        this.hud.root.inert = open;
+        if (open) $('bw-help-close').focus({ preventScroll: true });
+    }
+
+    menu(open = $('bw-dropdown').hidden) {
+        if (open) {
+            this.cancelInput();
+            this.hud.openChat(false);
+        }
+        $('bw-dropdown').hidden = !open;
+        $('bw-btn-menu').setAttribute('aria-expanded', String(open));
+    }
+
+    inputBlocked() {
+        return !$('bw-help').hidden || !$('bw-confirm').hidden || !$('bw-dropdown').hidden
+            || !$('layer-over').hidden || document.activeElement === $('bw-chat-input');
+    }
 
     keyDown(code, e) {
         if (!this.state.world) return false;
+        if (code === 'Escape') {
+            if (e.repeat) return true;
+            if (!$('bw-confirm').hidden) $('bw-confirm').hidden = true;
+            else if (!$('bw-help').hidden) this.help(false);
+            else if (!$('bw-chat').hidden) this.hud.openChat(false);
+            else if (!$('bw-dropdown').hidden) this.menu(false);
+            else if (!$('layer-over').hidden) return false;
+            else if (this.state.charging) this.cancelInput();
+            else if (this.state.birdManual) this.toggleBird(false);
+            else if (this.state.result) this.hud.showResults(true);
+            else this.menu(true);
+            return true;
+        }
+        if (code === 'KeyH' && (!$('bw-help').hidden || !this.inputBlocked())) {
+            if (!e.repeat) this.help();
+            return true;
+        }
+        if (this.inputBlocked()) return false;
         if (code === 'Space') {
-            if (!e?.repeat) this.startCharge();
+            if (!e.repeat) this.startCharge('keyboard');
             return true;
         }
         if (/^Digit[1-9]$/.test(code)) {
             const weapon = this.state.weapons[Number(code.slice(5)) - 1];
-            if (weapon) this.selectWeapon(weapon.id);
+            if (weapon && !e.repeat) this.selectWeapon(weapon.id);
             return true;
         }
-        if (code === 'Tab') {
-            if (this.isMine()) this.call('SkipTurn').catch(() => {});
+        if (code === 'Tab' && !e.shiftKey && this.isMine()) {
+            if (!e.repeat) this.skip();
             return true;
         }
-        if (code === 'Enter') {
-            $('bw-chat-input').focus();
-            return true;
-        }
-        if (code === 'KeyH') {
-            $('bw-help').hidden = !$('bw-help').hidden;
+        if (code === 'Enter' && !this.state.result) {
+            if (!e.repeat) this.toggleChat();
             return true;
         }
         if (code === 'KeyV') {
-            this.toggleBird();
-            return true;
-        }
-        if (code === 'Escape') {
-            $('bw-help').hidden = true;
-            $('bw-dropdown').hidden = true;
-            if (this.state.birdManual) this.toggleBird(false);
+            if (!e.repeat) this.toggleBird();
             return true;
         }
         return ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code);
     }
 
     keyUp(code) {
-        if (code === 'Space') {
-            this.releaseCharge();
-            return true;
-        }
-        return false;
+        if (code !== 'Space') return false;
+        this.releaseCharge('keyboard');
+        return !this.inputBlocked();
     }
 
     click(x, y) {
@@ -785,7 +975,12 @@ export class Match {
     }
 
     skip() {
-        this.call('SkipTurn').catch(() => {});
+        if (!this.isMine()) return;
+        const s = this.state;
+        this.cancelInput();
+        this.flushMove(this.currentBunny(), performance.now(), true);
+        s.skipping = true;
+        this.call('SkipTurn').catch(() => { s.skipping = false; });
     }
 
     surrender() {
@@ -819,15 +1014,19 @@ export class Match {
     }
 
     /** Where the aim camera looks and how far it stays back so that the bunny and the impact <end> are both in the picture. */
-    aimView(bunny, end) {
+    aimView(end, path) {
         const from = this.focusPoint();
         const horizontal = Math.hypot(end.x - from.x, end.z - from.z);
-        if (horizontal < 4) return null; // close shots: the normal camera shows them
-        // far shots (into the sea) do not pull the camera away from the bunny: at most 6.5 m to the side and 22 m back
-        const share = Math.min(0.38, 6.5 / horizontal);
-        const focus = from.clone().lerp(new THREE.Vector3(end.x, Math.max(end.y, this.state.world.data.waterLevel), end.z), share);
-        focus.y = Math.max(focus.y, from.y - 1.5);
-        return { focus, end: end.clone(), distance: Math.min(22, 6.5 + Math.min(horizontal, 26) * 0.6) };
+        if (horizontal < 4) return null;
+        // Look along the slope between the bunny and the marker. Tilting up for high
+        // ground keeps the shot in view without pulling back to a map-sized overview.
+        const to = end.clone();
+        to.y = Math.max(to.y, this.state.world.data.waterLevel);
+        const slope = Math.atan2(to.y - from.y, horizontal);
+        const pitch = THREE.MathUtils.clamp(0.345 - slope, 0.22, 0.76);
+        const shift = Math.min(4.5, horizontal * 0.29);
+        const focus = from.clone().lerp(to, shift / horizontal);
+        return { focus, end: to, path, pitch, distance: 6.7 + shift };
     }
 
     /**
@@ -842,48 +1041,75 @@ export class Match {
         }
         const camera = this.stage.camera;
         let outside = false, comfortable = true;
-        for (const point of [this.focusPoint(), s.aimView.end]) {
-            const v = point.clone().project(camera);
-            if (v.z > 1 || Math.abs(v.x) > 0.86 || v.y < -0.5 || v.y > 0.72) outside = true;
-            if (v.z > 1 || Math.abs(v.x) > 0.7 || v.y < -0.32 || v.y > 0.55) comfortable = false;
-        }
+        const v = new THREE.Vector3();
+        const top = THREE.MathUtils.clamp(1 - (this.quick?.tour ? 265 : 202) / window.innerHeight, 0.5, 0.74);
+        const include = point => {
+            v.copy(point).project(camera);
+            if (v.z > 1 || Math.abs(v.x) > 0.86 || v.y < -0.42 || v.y > top) outside = true;
+            if (v.z > 1 || Math.abs(v.x) > 0.7 || v.y < -0.34 || v.y > top - 0.08) comfortable = false;
+        };
+        include(this.focusPoint());
+        include(s.aimView.end);
+        // Even a low landing point can come at the end of a high arc behind the clock.
+        const path = s.aimView.path;
+        for (let i = 0; i < path.length; i += 4) include(path[i]);
         const extra = s.aimExtra ?? 0;
-        s.aimExtra = outside ? Math.min(26, extra + dt * 9) : comfortable ? Math.max(0, extra - dt * 2.5) : extra;
+        s.aimExtra = outside ? Math.min(10, extra + dt * 6) : comfortable ? Math.max(0, extra - dt * 3) : extra;
     }
 
     refreshHud(full = false) {
         const s = this.state;
-        const world = s.world;
-        const turn = s.turn;
+        const { world, turn } = s;
         if (!world || !turn) return;
         const hud = this.hud;
         const team = this.teamOf(turn.team);
         const bunny = this.currentBunny();
         const mine = this.isMine();
-        const phaseText = { Aiming: 'zielt', Resolving: 'Schuss!', Retreat: 'Rückzug!', Over: '' }[turn.phase] ?? '';
-        if (turn.phase === 'Over' || s.result) {
-            hud.turn({ title: 'Spiel vorbei', sub: s.result?.winnerName ? `${s.result.winnerName} gewinnt` : '', color: '#9a8a78', mine: false });
-        } else {
-            hud.turn({
-                title: mine ? 'Du bist dran!' : team?.name ?? '–',
-                sub: `${bunny?.name ?? ''} ${phaseText}${mine && turn.phase === 'Retreat' ? ' – lauf in Deckung' : ''}`,
-                color: team?.color,
-                mine,
-            });
-        }
-        const counting = turn.phase === 'Aiming' || turn.phase === 'Retreat';
-        hud.timer(counting && !s.result ? turn.endsInMs - (performance.now() - s.turnAt) : null);
-        hud.wind(turn.windX, turn.windZ, turn.maxWind, this.stage.rig.yaw);
+        const done = !!s.result || turn.phase === 'Over';
+        const retreat = turn.phase === 'Retreat';
+        const resolving = turn.phase === 'Resolving';
+        const who = mine ? (retreat ? 'Rückzug!' : 'Dein Zug') : team?.name;
+        const status = resolving ? 'Schuss!' : retreat ? 'Rückzug' : bunny?.name;
+        hud.turn({
+            title: done ? 'Spielende' : who ?? '–',
+            sub: done ? s.room.worldName : `Zug ${turn.number} · ${status ?? ''}`,
+            color: team?.color, mine, done,
+        });
+        const clock = !done && !resolving ? turn.endsInMs - (performance.now() - s.turnAt) : null;
+        hud.timer(clock, turn.turnMs);
+        hud.challenge(this.quick?.tour, turn.number, mine && !retreat);
+        hud.wind(turn.windX, turn.windZ, turn.maxWind, this.stage.rig.yaw + this.stage.rig.shownOffset);
         hud.stamina(s.stamina, turn.maxStamina, mine);
-        hud.power(s.power, s.charging);
         const weapon = this.selectedWeapon();
-        const aimText = isTargetWeapon(weapon?.kind) ? (s.airTarget ? 'Ziel gesetzt' : 'Ziel anklicken') : weapon?.kind === 'Hitscan' ? `Winkel ${Math.round(s.pitch * 180 / Math.PI)}°` : `Winkel ${Math.round(s.pitch * 180 / Math.PI)}° · Kraft ${Math.round(this.guidePower() * 100)} %`;
-        hud.aimInfo(`${weapon?.name ?? '–'} · ${aimText}`);
-        hud.controls(this.canAim(), mine, weapon?.kind === 'Teleport' ? 'Buddeln!' : weapon?.kind === 'Airstrike' || weapon?.kind === 'Hitscan' ? 'Feuer' : 'Feuer (halten)');
+        const targeting = isTargetWeapon(weapon?.kind);
+        const charged = !targeting && weapon?.kind !== 'Hitscan';
+        const angle = targeting ? (!s.airTarget ? 'Ziel wählen' : s.blocked ? 'Ziel blockiert' : 'Ziel gesetzt') : `${degrees(s.pitch)}°`;
+        const fireLabel = weapon?.kind === 'Teleport' ? 'Buddeln' : !charged ? 'Feuer' : s.charging ? 'Loslassen' : 'Aufladen';
+        const tip = this.tip(retreat, targeting, charged);
+        const canAim = this.canAim();
+        hud.controls({
+            canAim, mine, weapon, targeting, charged, angle, tip, fireLabel,
+            disabled: !canAim || !weapon || (targeting && (!s.airTarget || s.blocked)),
+            canSurrender: !done && !!s.myTeam && !s.myTeam.out,
+        });
+        if (mine && charged) hud.power(s.power, !!s.charging, s.lastPower[s.weaponId] ?? DEFAULT_POWER);
         if (full) {
-            hud.teams(s.teams, world.bunnies.values(), turn.team);
-            hud.weapons(s.weapons, s.myTeam, s.weaponId, !!s.myTeam && !s.result, id => this.selectWeapon(id));
+            hud.teams(s.teams, world.bunnies.values(), done ? null : turn.team, s.myTeam?.index);
+            hud.weapons(s.weapons, s.myTeam, s.weaponId, canAim, id => this.selectWeapon(id));
         }
+    }
+
+    tip(retreat, targeting, charged) {
+        const s = this.state;
+        const touch = this.touch.matches;
+        if (retreat) return s.stamina < 0.01 ? 'Ausdauer verbraucht' : touch ? 'In Deckung laufen!' : 'Mit WASD in Deckung laufen!';
+        if (targeting) {
+            if (s.airTarget && s.blocked) return 'Wähle eine freie Stelle an Land';
+            return s.airTarget ? 'Ziel ändern oder bestätigen' : 'Tippe auf die Insel, um ein Ziel zu setzen';
+        }
+        if (s.charging) return touch ? 'Für die Vorschau an der Marke loslassen' : 'An der Marke loslassen  ·  Esc bricht ab';
+        if (touch) return charged ? 'Ziehen zum Drehen  ·  Halten und loslassen' : 'Ziehen zum Drehen  ·  Feuer antippen';
+        return `WASD laufen  ·  Maus ziehen  ·  ↑ ↓ Winkel  ·  Leertaste ${charged ? 'halten' : 'drücken'}`;
     }
 
     frame(dt, now, input) {
@@ -894,6 +1120,7 @@ export class Match {
             // the lobby: the island of the menu stays behind it (the app keeps it turning)
             return false;
         }
+        if (this.inputBlocked()) input = NO_INPUT;
         const mine = this.isMine();
         const fine = input.isDown('ShiftLeft', 'ShiftRight') ? FINE : 1;
         // keys turn and tilt slowly at first (small corrections), faster when held; Shift = fine
@@ -905,17 +1132,19 @@ export class Match {
 
         if (mine) this.walk(dt, input);
         if (this.canAim()) {
-            const tilting = input.isDown('ArrowUp', 'KeyR', 'ArrowDown', 'KeyF');
+            const tilt = now >= this.tiltAt ? this.tilt : 0;
+            const tilting = !!tilt || input.isDown('ArrowUp', 'KeyR', 'ArrowDown', 'KeyF');
             s.pitchHold = tilting ? s.pitchHold + dt : 0;
             const pitchSpeed = (0.35 + Math.min(1, s.pitchHold / 0.6) * 0.75) * fine;
-            if (input.isDown('ArrowUp', 'KeyR')) s.pitch = Math.min(PITCH_MAX, s.pitch + dt * pitchSpeed);
-            if (input.isDown('ArrowDown', 'KeyF')) s.pitch = Math.max(PITCH_MIN, s.pitch - dt * pitchSpeed);
+            if (tilt > 0 || input.isDown('ArrowUp', 'KeyR')) this.adjustPitch(dt * pitchSpeed);
+            if (tilt < 0 || input.isDown('ArrowDown', 'KeyF')) this.adjustPitch(-dt * pitchSpeed);
             if (s.charging) {
-                s.power = Math.max(0, Math.min(1, (now - s.chargeStart) / 1000 / CHARGE_SECONDS));
+                s.power = this.chargePower(now);
+                this.hud.power(s.power, true, s.lastPower[s.weaponId] ?? DEFAULT_POWER);
                 if (s.power >= 1) this.releaseCharge();
             }
             const bunny = this.currentBunny();
-            const moving = input.isDown('KeyW', 'KeyA', 'KeyS', 'KeyD');
+            const moving = this.walking;
             if (!moving) bunny.goalYaw = stage.rig.yaw;
             bunny.setAimPitch?.(s.pitch);
             const weapon = this.selectedWeapon();
@@ -923,6 +1152,7 @@ export class Match {
             // a target weapon shows its target under the pointer until the click places it
             s.hoverTarget = targeting && !s.airTarget && this.hover ? this.groundUnder(this.hover.x, this.hover.y) : null;
             const prediction = this.predict(bunny, weapon, stage.rig.yaw, s.pitch, this.guidePower(), s.airTarget ?? s.hoverTarget);
+            s.blocked = !!prediction?.blocked;
             bunny.setAim(targeting ? null : prediction?.paths[0]?.points ?? null);
             this.guide?.show(prediction, this.state.myTeam?.color, { data: world.data, dots: weapon?.kind !== 'Airstrike' });
             this.guide?.showArrow(...(weapon?.kind === 'Airstrike' && (s.airTarget ?? s.hoverTarget) ? this.airstrikeArrow(weapon, s.airTarget ?? s.hoverTarget) : [null, null]), this.state.myTeam?.color);
@@ -930,7 +1160,7 @@ export class Match {
             // (frozen while charging, so the picture holds still; the zoom of the player wins)
             if (!s.charging) {
                 const end = targeting ? null : prediction?.impacts[0]?.point ?? prediction?.paths[0]?.end;
-                s.aimView = end ? this.aimView(bunny, end) : null;
+                s.aimView = end ? this.aimView(end, prediction.paths[0].points) : null;
             }
             const a = s.lastAim;
             if (now - a.at > AIM_INTERVAL && (Math.abs(a.yaw - stage.rig.yaw) > 0.01 || Math.abs(a.pitch - s.pitch) > 0.01 || a.weaponId !== s.weaponId)) {
@@ -948,13 +1178,18 @@ export class Match {
         const bird = s.birdManual || (this.canAim() && isTargetWeapon(this.selectedWeapon()?.kind));
         if (bird) {
             s.aimView = null;
-            stage.rig.override = { distance: Math.min(120, Math.max(24, world.width * 1.3)) * (stage.rig.overrideZoom ?? 1), pitch: stage.rig.overridePitch ?? 1.32 };
+            const overview = Math.max(24, world.width * 1.3 / Math.min(1, stage.camera.aspect));
+            stage.rig.override = { distance: overview * (stage.rig.overrideZoom ?? 1), pitch: stage.rig.overridePitch ?? 1.32 };
         } else {
             stage.rig.override = null;
         }
         this.hud.birdsEye?.(bird);
         stage.rig.autoDistance = s.aimView ? s.aimView.distance + (s.aimExtra ?? 0) : 0;
-        stage.rig.autoPitch = s.aimView ? 0.62 : 0;
+        stage.rig.autoPitch = s.aimView?.pitch ?? 0.42;
+        // From directly behind, the arc overlaps the nameplate and the timer.
+        // Leave the straight line view for close aiming and precision zoom.
+        stage.rig.aimOffset = s.aimView && !stage.rig.manualZoom && this.selectedWeapon()?.kind !== 'Hitscan'
+            ? Math.min(0.52, stage.camera.aspect * 0.34) : 0;
         this.guide?.update(dt, stage.camera);
         // the camera keeps up tightly while the own bunny walks, elsewhere it glides
         stage.rig.followRate = this.walking ? 10 : 6;

@@ -75,6 +75,19 @@ public sealed class MatchRoomTests
     }
 
     [Fact]
+    public void Solo_PlayerAlwaysGetsTheFirstTurn_EvenWithAnEmptySeat()
+    {
+        var room = NewRoom();
+        room.SeatPlayer(Guest);
+        room.AddBot(Host.Id, BotLevel.Easy);
+        room.SeatPlayer(Host);
+        room.RemoveSlot(Host.Id, 0);
+        room.StartGame(Arsenal(), DateTime.UtcNow);
+        var game = room.Game!;
+        Assert.Equal(Host.Id, game.Teams.Single(t => t.Index == game.CurrentTeam).PlayerId);
+    }
+
+    [Fact]
     public void Turn_EndsWhenTheTimeRunsOut()
     {
         var room = NewRoom();

@@ -28,13 +28,42 @@ function gable(width, depth, rise, top, color, under = '#4a2c18') {
     return paint(g, (x, y, z, nx, ny) => (ny < -0.2 ? under : typeof color === 'function' ? color(x, y, z, nx, ny) : color));
 }
 
+/** Rows of overlapping terracotta tiles, dark eaves and a rounded ridge. */
+function tiledRoof(width, depth, rise, top) {
+    const parts = [gable(width, depth, rise, top, '#88382b')];
+    const pitch = Math.atan2(rise, depth / 2);
+    const tileLength = Math.hypot(rise, depth / 2) / 5;
+    const random = seeded(41);
+    for (const sign of [-1, 1]) {
+        parts.push(box(width + 0.06, 0.085, 0.09, 0, top - rise - 0.06, sign * depth * 0.5, '#713523'));
+        for (let row = 0; row < 5; row++) {
+            const count = 8 + row % 2;
+            const step = width / count;
+            for (let i = 0; i < count; i++) {
+                const tile = new THREE.BoxGeometry(step - 0.008, 0.07, tileLength + 0.045);
+                tile.rotateX(sign * (pitch - 0.082));
+                tile.translate(-width / 2 + step * (i + 0.5), top + 0.04 - rise * (row + 0.5) / 5,
+                    sign * depth * (row + 0.5) / 10);
+                parts.push(paint(tile, random.pick(['#cd512c', '#d55232', '#c3452f', '#dc5a38'])));
+            }
+        }
+    }
+    const ridge = new THREE.CylinderGeometry(0.085, 0.085, width + 0.08, 8);
+    ridge.rotateZ(Math.PI / 2);
+    ridge.translate(0, top + 0.045, 0);
+    parts.push(paint(ridge, '#d86838'));
+    return parts;
+}
+
 /** A glowing window (warm light) with a cross and a frame, on the face z = zFace. */
 function windowPane(x, y, zFace, w = 0.36, h = 0.36, frame = '#f2e6cf', glass = '#ffd77a', facing = 1) {
     const parts = [];
     parts.push(box(w + 0.08, h + 0.08, 0.04, x, y - 0.04, zFace + facing * 0.01, frame));
     const pane = new THREE.BoxGeometry(w, h, 0.05);
     pane.translate(x, y + h / 2, zFace + facing * 0.02);
-    parts.push(paint(pane, (vx, vy) => (Math.abs(vx - x) < 0.02 || Math.abs(vy - y - h / 2) < 0.02 ? frame : glass)));
+    parts.push(paint(pane, glass));
+    parts.push(box(w, 0.032, 0.025, x, y + h / 2 - 0.016, zFace + facing * 0.055, frame));
+    parts.push(box(0.032, h, 0.024, x, y, zFace + facing * 0.058, frame));
     return parts;
 }
 
@@ -74,9 +103,12 @@ export function farmhouse() {
         brace.rotateX(0.62 * sx);
         brace.translate(sx * (W / 2 + 0.02), H * 0.74, 0);
         parts.push(paint(brace, wood));
-    }    parts.push(box(W + 0.12, 0.18, D + 0.12, 0, -0.08, 0, '#8a8276'));
-    parts.push(gable(W + 0.4, D + 0.5, 1.05, H + 1.05, (x, y, z) => (Math.sin(y * 18) > 0.75 ? '#8e2f1c' : '#b8452a')));
+    }
+    parts.push(box(W + 0.12, 0.36, D + 0.12, 0, -0.26, 0, '#8a8276'));
+    parts.push(...tiledRoof(W + 0.4, D + 0.5, 1.05, H + 1.05));
     parts.push(box(0.26, 0.9, 0.26, CHIMNEYS.farmhouse.x, H + 0.3, CHIMNEYS.farmhouse.z, (x, y) => (Math.sin(y * 20) > 0.8 ? '#6a3a2a' : '#8a4a32')));
+    parts.push(box(0.35, 0.1, 0.35, CHIMNEYS.farmhouse.x, H + 1.2, CHIMNEYS.farmhouse.z, '#6d493e'));
+    parts.push(box(0.19, 0.01, 0.19, CHIMNEYS.farmhouse.x, H + 1.3, CHIMNEYS.farmhouse.z, '#302631'));
     parts.push(...door(0, D / 2));
     for (const x of [-0.8, 0.8]) {
         parts.push(...windowPane(x, 0.55, D / 2));
@@ -88,7 +120,11 @@ export function farmhouse() {
         }
     }
     for (const x of [-0.8, 0.8]) parts.push(...windowPane(x, 0.55, -D / 2, 0.36, 0.36, '#f2e6cf', '#ffd77a', -1));
-    parts.push(...windowPane(0, H + 0.25, D / 2 + 0.02, 0.3, 0.3));
+    // The triangular end walls of this roof face +X and -X.
+    for (const side of [-1, 1]) {
+        const attic = windowPane(0, H + 0.23, W / 2 + 0.2, 0.32, 0.32);
+        for (const pane of attic) parts.push(pane.rotateY(side * Math.PI / 2));
+    }
     return merge(parts);
 }
 

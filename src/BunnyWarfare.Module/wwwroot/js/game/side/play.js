@@ -1,0 +1,507 @@
+// The local side view has its own round state. It never joins a server room or awards account XP.
+import { el, button, icon, segmented } from '../ui.js';
+import { preference } from '../audio.js';
+import { speakerIcon } from '../icons.js';
+import { MAPS, makeLand, Landscape } from './land.js';
+import { SideGame } from './game.js';
+import { SideCast, paintItem } from './cast.js';
+import { Controls } from './controls.js';
+
+const colors = ['#fa564b', '#3999ff', '#23c890', '#cb77f8'];
+const bots = ['Möhrenklau', 'Kohlköpfe', 'Rübenbande'];
+const items = [
+    ['carrot', 'Karotte', 'Fliegt im Bogen mit dem Wind.'],
+    ['beet', 'Rübe', 'Hüpft über den Boden und platzt nach kurzer Zeit.'],
+    ['cabbage', 'Kohlkopf', 'Verteilt beim Aufprall explosive Blätter.'],
+    ['drill', 'Wurzelbohrer', 'Gräbt sich vor dem Platzen ins Gelände.'],
+];
+const previews = new Map();
+
+function mapShot(id) {
+    if (!previews.has(id)) {
+        const scene = new Landscape(makeLand(id));
+        const canvas = el('canvas');
+        canvas.width = 576;
+        canvas.height = 324;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(0.4, 0.4);
+        scene.draw(ctx, 0, true);
+        scene.water(ctx, 0, true);
+        previews.set(id, canvas);
+    }
+    return previews.get(id);
+}
+
+export function classicSetup(menu, player) {
+    const choices = menu.sideChoices ??= { map: 'meadow', count: 2, size: 2, seconds: 45, bots: [false, true, true, true] };
+    const maps = el('div', 'side-maps');
+    const caption = el('p', 'side-caption');
+    const pick = map => {
+        choices.map = map.id;
+        for (const card of maps.children) card.setAttribute('aria-pressed', String(card.dataset.map === map.id));
+        caption.textContent = map.description;
+    };
+    for (const map of MAPS) {
+        const card = button(null, { className: 'side-map', onClick: () => pick(map) });
+        card.dataset.map = map.id;
+        card.append(mapShot(map.id), el('b', null, map.name), icon('check'));
+        maps.append(card);
+    }
+    pick(MAPS.find(map => map.id === choices.map));
+    const players = el('div', 'side-players');
+    function teams() {
+        return colors.slice(0, choices.count).map((color, i) => ({
+            color, bot: choices.bots[i],
+            name: i === 0 ? player?.displayName || 'Spieler 1' : choices.bots[i] ? bots[i - 1] : 'Spieler ' + (i + 1),
+        }));
+    }
+    function roster() {
+        players.replaceChildren(...teams().map((team, i) => {
+            const row = el('div', 'side-player', [icon('bunny'), el('b', null, team.name)]);
+            row.style.setProperty('--team', team.color);
+            if (!i) row.append(el('small', null, 'Du'));
+            else {
+                const toggle = button(team.bot ? 'Bot' : 'Mensch', {
+                    className: 'side-toggle', iconName: team.bot ? 'monitor' : 'user',
+                    onClick: () => {
+                        choices.bots[i] = !choices.bots[i];
+                        roster();
+                        players.children[i].querySelector('button').focus({ preventScroll: true });
+                    },
+                });
+                toggle.append(icon('refresh'));
+                toggle.title = 'Team ' + (i + 1) + ' zwischen Bot und Mensch wechseln';
+                row.append(toggle);
+            }
+            return row;
+        }));
+    }
+    roster();
+    const option = (title, key, values) => {
+        const control = segmented(values.map(value => ({ value, label: value + (key === 'seconds' ? ' s' : '') })),
+            choices[key], value => {
+                choices[key] = value;
+                if (key === 'count') roster();
+            });
+        control.element.setAttribute('aria-label', title);
+        return el('div', 'side-option', [el('b', null, title), control.element]);
+    };
+    const launch = () => {
+        const options = { ...choices, teams: teams() };
+        menu.classic = new Classic(menu, player, options);
+    };
+    const panel = el('section', 'panel classic-setup', [
+        menu.head('Klassik 2D', { extra: [el('span', 'side-local', [icon('gamepad'), 'Am selben Gerät'])] }),
+        maps, caption,
+        el('div', 'side-settings', [
+            el('div', 'side-options', [
+                option('Teams', 'count', [2, 3, 4]),
+                option('Hasen pro Team', 'size', [1, 2]),
+                option('Zeit pro Zug', 'seconds', [30, 45, 60]),
+            ]),
+            players,
+        ]),
+        el('div', 'panel-foot', [
+            el('span', 'sub', 'Tippe auf „Bot“, um gemeinsam an einem Gerät zu spielen. Diese Partien laufen ohne Rangliste und XP.'),
+            el('span', 'spacer'),
+            button('2D-Spiel starten', { className: 'btn big primary', iconName: 'play', onClick: launch }),
+        ]),
+    ]);
+    menu.openPanel('classic-setup', panel);
+}
+
+function itemIcon(kind) {
+    const canvas = el('canvas');
+    canvas.width = canvas.height = 96;
+    paintItem(canvas.getContext('2d'), kind, 48, 48, 74, -0.75);
+    return canvas;
+}
+
+class Classic {
+    constructor(menu, player, options) {
+        this.menu = menu;
+        this.player = player;
+        this.options = options;
+        this.sound = menu.app.sound;
+        this.root = el('section', 'classic-round');
+        this.root.setAttribute('aria-label', 'Klassik 2D');
+        this.canvas = el('canvas', 'side-canvas');
+        this.canvas.setAttribute('aria-label', 'Spielfeld. Zum Zielen auf die Karte tippen.');
+        this.ctx = this.canvas.getContext('2d', { alpha: false });
+        this.shade = el('div', 'side-shade');
+        this.shade.hidden = true;
+        this.map = el('canvas', 'side-overview');
+        this.map.width = 480;
+        this.map.height = 140;
+        this.map.title = 'Auf die Übersicht tippen, um die Kamera zu bewegen';
+        this.map.onclick = e => {
+            const rect = this.map.getBoundingClientRect();
+            this.pan = { x: (e.clientX - rect.left) * 1440 / rect.width, y: 440 };
+        };
+        this.root.append(this.canvas, this.header(), this.map, this.toolbar(), this.shade);
+        menu.openPanel('classic', this.root);
+        this.controls = new Controls(this);
+        this.sound.inMatch = true;
+        this.sound.mix();
+        this.steady = document.documentElement.classList.contains('reduce-motion');
+        this.score = options.teams.map(() => 0);
+        this.world = el('canvas');
+        this.scale = Math.min(1.5, preference('quality', 'high') === 'standard' ? 1 : window.devicePixelRatio || 1);
+        this.world.width = Math.round(1440 * this.scale);
+        this.world.height = Math.round(810 * this.scale);
+        this.brush = this.world.getContext('2d', { alpha: false });
+        this.brush.scale(this.scale, this.scale);
+        this.reset();
+        this.tick = now => {
+            const dt = Math.min(0.08, (now - this.last) / 1000);
+            this.last = now;
+            this.frame(dt);
+            this.raf = requestAnimationFrame(this.tick);
+        };
+        this.last = performance.now();
+        this.raf = requestAnimationFrame(this.tick);
+    }
+
+    reset() {
+        this.controls.clear();
+        const land = makeLand(this.options.map);
+        this.landscape = new Landscape(land);
+        this.game = new SideGame({ land, teams: this.options.teams.map(t => ({ ...t })), size: this.options.size,
+            seconds: this.options.seconds, seed: Math.floor(Math.random() * 0x7fffffff) });
+        this.cast = new SideCast(this.game, this.player ?? {});
+        this.clock = this.shake = this.endTime = 0;
+        this.portrait = this.canvas.clientWidth < this.canvas.clientHeight;
+        this.setZoom(this.portrait);
+        this.resultShown = false;
+        this.turn = null;
+        this.resume();
+        this.teamBox.replaceChildren(...this.game.teams.map(team => {
+            const row = el('div', 'side-health', [
+                icon('bunny'), el('div', null, [el('b', null, team.name), el('div', 'side-bar', el('i'))]), el('strong'),
+            ]);
+            row.style.setProperty('--team', team.color);
+            return row;
+        }));
+        this.frame(0);
+    }
+
+    header() {
+        this.teamBox = el('div', 'side-healths');
+        this.turnName = el('b');
+        this.turnInfo = el('small');
+        this.timer = el('strong', 'side-clock');
+        this.wind = el('div', 'side-wind', [icon('arrow-right'), el('b')]);
+        this.wind.title = 'Windrichtung und Stärke';
+        const clock = el('div', 'side-turn', [
+            this.timer, el('div', 'side-turn-name', [this.turnName, this.turnInfo]), this.wind,
+        ]);
+        this.turnName.setAttribute('aria-live', 'polite');
+        const tool = (name, image, onClick) => button(null, { title: name, iconName: image, onClick, className: 'side-tool' });
+        this.zoomButton = tool('Ansicht wechseln (V)', 'eye', () => this.toggleZoom());
+        const sound = button(null, { className: 'side-tool sound-btn', title: 'Ton', onClick: () => this.sound.toggle() });
+        sound.append(speakerIcon());
+        return el('header', 'side-head', [
+            this.teamBox, clock, el('div', 'side-tools', [
+                this.zoomButton, sound,
+                tool('Hilfe (H)', 'help-circle', () => this.overlay('help')),
+                tool('Pause (Esc)', 'pause', () => this.overlay('pause')),
+            ]),
+        ]);
+    }
+
+    toolbar() {
+        this.itemButtons = items.map(([kind, name, text], i) => {
+            const b = button(null, { className: 'side-item', title: name + ' (' + (i + 1) + ') · ' + text, onClick: () => this.game.select(kind) });
+            b.append(itemIcon(kind), el('small', null, i + 1));
+            return b;
+        });
+        this.itemName = el('b');
+        this.angle = el('span');
+        this.power = el('strong');
+        this.fill = el('i');
+        this.stamina = el('i');
+        this.fire = button('Aufladen', { className: 'side-fire', iconName: 'crosshair', title: 'Zum Aufladen gedrückt halten und loslassen' });
+        this.skip = button(null, { className: 'side-skip', title: 'Zug beenden (Tab)', iconName: 'chevron-right', onClick: () => this.game.skip() });
+        this.tip = el('span');
+        const step = (action, name, image, text) => {
+            const b = button(text, { title: name, className: 'side-key', iconName: image });
+            b.dataset.action = action;
+            return b;
+        };
+        const steps = el('div', 'side-steps', [
+            step('left', 'Links laufen', 'chevron-left'), step('right', 'Rechts laufen', 'chevron-right'),
+            step('jump', 'Springen (W)', 'arrow-up'),
+        ]);
+        const angle = el('div', 'side-angle', [
+            step('lower', 'Winkel senken', 'chevron-down'), this.angle, step('higher', 'Winkel erhöhen', 'chevron-up'),
+        ]);
+        this.fire.dataset.action = 'charge';
+        return el('div', 'side-bottom', [
+            el('div', 'side-tips', [icon('route'), el('div', 'side-bar', this.stamina), this.tip]),
+            el('div', 'side-console', [
+                steps, el('div', 'side-items', this.itemButtons),
+                el('div', 'side-adjust', [this.itemName, angle]),
+                el('div', 'side-power', [this.power, el('div', 'side-bar', this.fill)]),
+                this.fire, this.skip,
+            ]),
+        ]);
+    }
+
+    overlay(type) {
+        const game = this.game;
+        if (game.phase === 'over') type = 'result';
+        this.controls.clear();
+        this.paused = true;
+        this.shade.hidden = false;
+        this.shade.setAttribute('role', 'dialog');
+        this.shade.setAttribute('aria-modal', 'true');
+        const leave = button('Hauptmenü', { iconName: 'home', onClick: () => this.menu.closePanel() });
+        const setup = button('Neue Partie', { iconName: 'sliders', onClick: () => this.menu.showClassic() });
+        const resume = button('Weiterspielen', { className: 'btn primary', iconName: 'play', onClick: () => this.resume() });
+        const dialog = el('div', 'panel side-dialog');
+        const headline = (label, glyph) => {
+            this.shade.setAttribute('aria-label', label);
+            dialog.append(el('h2', 'title', [icon(glyph), label]));
+        };
+        if (type === 'result') {
+            if (!this.resultShown) {
+                this.resultShown = true;
+                if (game.winner != null) this.score[game.winner]++;
+                if (game.teams[game.winner]?.bot) this.sound.defeat();
+                else if (game.winner != null) this.sound.victory();
+            }
+            headline(game.winner == null ? 'Unentschieden' : game.teams[game.winner].name + ' gewinnt!', 'trophy');
+            const board = el('div', 'side-board');
+            board.append(el('div', null, ['Team', el('span', null, 'Leben'), el('span', null, 'Siege')]));
+            game.teams.forEach((team, i) => {
+                const row = el('div', i === game.winner ? 'best' : '', [
+                    el('b', null, [icon('bunny'), team.name]), el('span', null, team.hp), el('span', null, this.score[i]),
+                ]);
+                row.style.setProperty('--team', team.color);
+                board.append(row);
+            });
+            dialog.append(el('p', 'side-caption', MAPS.find(m => m.id === this.options.map).name + ' · ' + game.turn + (game.turn === 1 ? ' Zug' : ' Züge')),
+                board, el('div', 'side-actions', [leave, setup,
+                    button('Revanche', { className: 'btn primary', iconName: 'refresh', onClick: () => this.reset() })]));
+        } else if (type === 'switch') {
+            const team = game.teams[game.active.team];
+            headline(team.name + ' ist dran', 'gamepad');
+            resume.querySelector('span').textContent = 'Zug starten';
+            dialog.append(el('p', null, 'Gib die Steuerung weiter. Die Zeit läuft erst, wenn der neue Zug startet.'), resume);
+        } else if (type === 'help') {
+            headline('Klassik 2D', 'gamepad');
+            dialog.append(
+                el('p', null, 'Halte dein Team über Wasser. Krater bleiben bestehen, der Boden unter deinen Pfoten kann wegbrechen. Das letzte Team gewinnt.'),
+                el('div', 'side-help', [
+                    el('b', null, 'Laufen'), 'A / D oder ← → · W zum Springen',
+                    el('b', null, 'Zielen'), 'Ins Bild tippen oder ↑ ↓ drücken. Mit Umschalt fein einstellen.',
+                    el('b', null, 'Aufladen'), 'Leertaste oder „Aufladen“ halten. Die Punkte zeigen die Flugbahn. Zum Schießen loslassen.',
+                    el('b', null, 'Ansicht'), 'V oder das Auge zum Zoomen. Ziehe die vergrößerte Karte oder tippe auf die Übersicht.',
+                    el('b', null, 'Pause'), 'Esc zum Abbrechen oder Pausieren. Tab beendet den Zug.',
+                ]),
+                el('div', 'side-legend', items.map(([kind, name, text], i) => el('div', null, [
+                    itemIcon(kind), el('span', null, [el('b', null, (i + 1) + ' · ' + name + ' '), text]),
+                ]))), resume);
+        } else {
+            headline('Pause', 'pause');
+            dialog.append(el('div', 'side-actions', [leave, setup, resume]),
+                button('Steuerung & Hilfe', { className: 'btn ghost', iconName: 'help-circle', onClick: () => this.overlay('help') }));
+        }
+        this.shade.replaceChildren(dialog);
+        this.shade.querySelector('.primary').focus({ preventScroll: true });
+    }
+
+    resume() {
+        this.paused = false;
+        this.shade.hidden = true;
+        this.shade.replaceChildren();
+        this.root.focus({ preventScroll: true });
+    }
+
+    toggleZoom() {
+        this.setZoom(!this.zoom);
+    }
+
+    setZoom(zoom) {
+        this.zoom = zoom;
+        this.map.hidden = !zoom;
+        this.pan = null;
+        this.zoomButton.setAttribute('aria-pressed', String(this.zoom));
+        this.focusX = null;
+        this.focusY = null;
+    }
+
+    // Render at a consistent world resolution. A mobile screen can zoom to follow a bunny
+    // or a flying item without changing the map coordinates passed to the simulation.
+    draw(dt) {
+        const { game, canvas, ctx } = this;
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        if (!w || !h) return;
+        if (this.portrait !== (w < h)) {
+            this.portrait = w < h;
+            this.setZoom(this.portrait);
+        }
+        const width = Math.round(w * this.scale), height = Math.round(h * this.scale);
+        if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width;
+            canvas.height = height;
+        }
+        const scale = Math.min(w / 1440, h / 685) * (this.zoom ? (this.portrait ? Math.min(2.55, h / w * 1.42) : 1.65) : 1);
+        const focus = this.pan || game.shots[0] || game.active;
+        const lerp = this.steady ? 1 : 1 - Math.exp(-dt * 10);
+        this.focusX = this.focusX == null ? focus.x : this.focusX + (focus.x - this.focusX) * lerp;
+        this.focusY = this.focusY == null ? focus.y : this.focusY + (focus.y - this.focusY) * lerp;
+        const shake = () => this.shake * (Math.random() - .5);
+        const axis = (area, full, center) => area >= full ? (area - full) / 2 :
+            Math.min(0, Math.max(area - full, area / 2 - center * scale));
+        const x = axis(w, 1440 * scale, this.focusX) + shake();
+        const y = axis(h, 810 * scale, this.zoom ? this.focusY - 70 : 432) + shake();
+        this.view = { x, y, scale };
+        const scene = this.brush;
+        scene.save();
+        this.landscape.draw(scene, this.clock, this.steady);
+        this.cast.draw(scene, this.clock, dt, this.steady, Math.max(0, -x / scale), Math.min(1440, (w - x) / scale));
+        this.landscape.water(scene, this.clock, this.steady);
+        scene.restore();
+        ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+        // Continue the map's sky and water colours beyond the playfield.
+        const world = this.world;
+        const dw = 1440 * scale, dh = 810 * scale;
+        if (x > 0) ctx.drawImage(world, 0, 0, 1, world.height, 0, y, x + 1, dh);
+        if (x + dw < w) ctx.drawImage(world, world.width - 1, 0, 1, world.height, x + dw - 1, y, w - x - dw + 1, dh);
+        const { sky, ocean } = this.landscape.palette;
+        if (y > 0) {
+            ctx.fillStyle = sky[0];
+            ctx.fillRect(0, 0, w, y + 1);
+        }
+        if (y + dh < h) {
+            ctx.fillStyle = ocean[3];
+            ctx.fillRect(0, y + dh - 1, w, h - y - dh + 1);
+        }
+        ctx.drawImage(world, x, y, dw, dh);
+        if (y > 0) {
+            const fade = ctx.createLinearGradient(0, y, 0, y + dh * .11);
+            fade.addColorStop(0, sky[0]);
+            fade.addColorStop(1, sky[0] + '00');
+            ctx.fillStyle = fade;
+            ctx.fillRect(0, y - 1, w, dh * .12);
+        }
+        if (this.zoom && this.map.clientWidth) this.drawOverview(w);
+    }
+
+    drawOverview(screenWidth) {
+        const c = this.map.getContext('2d');
+        const { x, scale } = this.view;
+        const left = -x / scale / 3;
+        const width = screenWidth / scale / 3;
+        c.drawImage(this.world, 0, 285 * this.scale, this.world.width, 420 * this.scale, 0, 0, 480, 140);
+        c.fillStyle = '#06173469';
+        c.fillRect(0, 0, left, 140);
+        c.fillRect(left + width, 0, 480 - left - width, 140);
+        c.strokeStyle = '#fff';
+        c.lineWidth = 4;
+        c.strokeRect(left, 1, width, 138);
+        for (const b of this.game.bunnies) {
+            if (b.hp <= 0) continue;
+            c.beginPath();
+            c.arc(b.x / 3, Math.max(12, b.y / 3 - 107), 9, 0, 2 * Math.PI);
+            c.fillStyle = this.game.teams[b.team].color;
+            c.fill();
+            c.strokeStyle = this.game.active === b ? '#ffeb71' : '#102343';
+            c.stroke();
+        }
+    }
+
+    frame(dt) {
+        if (this.paused) return;
+        const game = this.game;
+        this.clock += dt;
+        this.shake *= Math.exp(-dt * 12);
+        if (this.shake < 0.1) this.shake = 0;
+        game.update(dt, this.controls.input());
+        for (const e of game.events.splice(0)) {
+            this.cast.event(e);
+            if (e.type === 'jump') this.sound.tone(260, 0.23, 0.14, 'sine', 680);
+            if (e.type === 'launch') {
+                this.pan = null;
+                this.sound.fire();
+            }
+            if (e.type === 'blast') {
+                if (this.zoom && !game.shots.length) this.pan = e;
+                if (!this.steady) this.shake = Math.max(this.shake, e.r / 7);
+                this.sound.boom(e.r / 32);
+            }
+            if (e.type === 'splash') this.sound.splash();
+            if (e.type === 'turn') {
+                this.pan = null;
+                this.controls.clear();
+                if (game.turn > 1 && game.human) {
+                    this.sound.ping();
+                    if (game.teams.filter(t => !t.bot && t.hp > 0).length > 1) this.overlay('switch');
+                }
+            }
+        }
+        this.draw(dt);
+        this.refresh();
+        if (game.phase === 'over') {
+            this.endTime += dt;
+            if (this.endTime > 0.85) this.overlay('result');
+        }
+    }
+
+    refresh() {
+        const g = this.game;
+        const active = g.active;
+        const team = g.teams[active.team];
+        const percent = v => Math.round(v * 100) + '%';
+        const label = (element, value) => {
+            if (element.textContent !== String(value)) element.textContent = value;
+        };
+        if (this.turn !== g.turn) {
+            this.turn = g.turn;
+            const solo = g.teams.filter(t => !t.bot).length === 1;
+            label(this.turnName, team.bot ? team.name : solo ? 'Dein Zug' : team.name);
+            label(this.turnInfo, 'Zug ' + g.turn + ' · ' + active.name);
+            this.timer.style.setProperty('--team', team.color);
+            this.wind.firstChild.style.transform = g.wind < 0 ? 'rotate(180deg)' : 'none';
+            this.wind.firstChild.style.visibility = g.wind ? 'visible' : 'hidden';
+            label(this.wind.lastChild, 'Wind ' + Math.abs(g.wind).toFixed(1).replace('.', ','));
+        }
+        label(this.timer, Math.ceil(g.remaining));
+        this.timer.classList.toggle('low', g.remaining < 8);
+        g.teams.forEach((t, i) => {
+            const row = this.teamBox.children[i];
+            row.classList.toggle('on', i === active.team);
+            row.classList.toggle('out', !t.hp);
+            const hp = row.lastChild;
+            if (hp.textContent !== String(t.hp)) {
+                hp.textContent = t.hp;
+                row.querySelector('i').style.width = percent(t.hp / (this.options.size * 100));
+            }
+        });
+        this.itemButtons.forEach((b, i) => {
+            const on = items[i][0] === g.weapon;
+            if (on) label(this.itemName, items[i][1]);
+            if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on));
+            b.disabled = !g.human || g.charging;
+        });
+        this.fire.disabled = this.skip.disabled = !g.human;
+        this.root.classList.toggle('side-waiting', !g.human);
+        this.root.classList.toggle('side-charging', g.charging);
+        label(this.angle, Math.round(g.angle) + '°');
+        label(this.power, percent(g.power));
+        label(this.fire.lastChild, g.charging ? 'Loslassen' : 'Aufladen');
+        this.fill.style.width = percent(g.power);
+        this.stamina.style.width = percent(g.stamina);
+        const touch = this.controls.touch;
+        label(this.tip, g.phase !== 'aim' ? (g.phase === 'flight' ? 'Unterwegs!' : 'Zug endet …') :
+            team.bot ? 'Bot ist am Zug' : g.charging ? 'Zum Schießen loslassen' :
+                touch ? 'Zum Zielen auf die Karte tippen' : 'A D laufen  ·  W springen  ·  ↑ ↓ zielen  ·  Leertaste halten');
+    }
+
+    dispose() {
+        cancelAnimationFrame(this.raf);
+        this.controls.dispose();
+        this.sound.inMatch = false;
+    }
+}

@@ -4,13 +4,13 @@ import { Sky, skyOf } from './world/sky.js';
 import { disposeTree } from './world/util.js';
 
 const THEMES = {
-    Meadow: { sun: 0xfff1d6, sunIntensity: 2.6, hemiSky: 0xcfe8ff, hemiGround: 0x6a8a3a, hemiIntensity: 1.25, exposure: 1.02 },
-    Snow: { sun: 0xf4f7ff, sunIntensity: 2.3, hemiSky: 0xe8f2ff, hemiGround: 0x8aa0b4, hemiIntensity: 1.35, exposure: 0.95 },
-    Desert: { sun: 0xffe2b0, sunIntensity: 2.9, hemiSky: 0xfff0d0, hemiGround: 0xc09050, hemiIntensity: 1.15, exposure: 1.0 },
-    Moon: { sun: 0xffffff, sunIntensity: 3.0, hemiSky: 0x8a90b8, hemiGround: 0x1c1c28, hemiIntensity: 0.65, exposure: 1.05 },
-    Autumn: { sun: 0xffd9a0, sunIntensity: 2.7, hemiSky: 0xffe6c4, hemiGround: 0x8a5a2a, hemiIntensity: 1.2, exposure: 1.0 },
-    Volcano: { sun: 0xffb07a, sunIntensity: 2.8, hemiSky: 0xb08080, hemiGround: 0x5a2a1c, hemiIntensity: 1.25, exposure: 1.1 },
-    Jungle: { sun: 0xfff4d0, sunIntensity: 2.6, hemiSky: 0xd8f4e6, hemiGround: 0x3a6a2a, hemiIntensity: 1.3, exposure: 1.0 },
+    Meadow: { sun: 0xffefd0, sunIntensity: 3.1, hemiSky: 0xbeeaff, hemiGround: 0xe2c8a9, hemiIntensity: 1.55, exposure: 1.02 },
+    Snow: { sun: 0xffefdf, sunIntensity: 2.35, hemiSky: 0xbadfff, hemiGround: 0xc3deff, hemiIntensity: 1.7, exposure: 0.94 },
+    Desert: { sun: 0xffdfae, sunIntensity: 3.05, hemiSky: 0xc5ddff, hemiGround: 0xffc48d, hemiIntensity: 1.6, exposure: 1.02 },
+    Moon: { sun: 0xffedda, sunIntensity: 2.9, hemiSky: 0xa59eff, hemiGround: 0x797ad9, hemiIntensity: 1.0, exposure: 1.05 },
+    Autumn: { sun: 0xffd59a, sunIntensity: 3.3, hemiSky: 0xd7e3ff, hemiGround: 0xffbf94, hemiIntensity: 1.65, exposure: 1.05 },
+    Volcano: { sun: 0xffb381, sunIntensity: 3.35, hemiSky: 0xc2c3ff, hemiGround: 0xff9380, hemiIntensity: 1.65, exposure: 1.12 },
+    Jungle: { sun: 0xffefc6, sunIntensity: 3.1, hemiSky: 0xc1f4ff, hemiGround: 0xa5dcc6, hemiIntensity: 1.7, exposure: 1.02 },
 };
 
 /** The look of a theme: sky colours (for fog, water reflection), light. */
@@ -91,12 +91,12 @@ export class Stage {
 
         // the sun: high in the south-west, a little warmer in the desert
         const sunDirection = themeName === 'Desert' ? new THREE.Vector3(0.55, 0.62, -0.5) : themeName === 'Moon' ? new THREE.Vector3(-0.6, 0.55, -0.45)
-            : themeName === 'Autumn' ? new THREE.Vector3(0.6, 0.5, -0.45) : themeName === 'Volcano' ? new THREE.Vector3(-0.55, 0.42, -0.5) : new THREE.Vector3(0.45, 0.78, -0.42);
+            : themeName === 'Autumn' ? new THREE.Vector3(0.6, 0.45, -0.45) : themeName === 'Volcano' ? new THREE.Vector3(-0.55, 0.42, -0.5) : new THREE.Vector3(0.55, 0.65, -0.45);
         this.sunDirection = sunDirection.normalize();
 
         this.scene.background = new THREE.Color(style.horizon);
-        // the fog swallows the sea floor and the far islets, no hard horizon
-        this.scene.fog = themeName === 'Moon' ? new THREE.Fog(style.fog, reach * 0.7, reach * 1.6) : new THREE.Fog(style.fog, width * 1.3, reach * 1.05);
+        // A little aerial perspective across the far side of the island, full haze at the horizon.
+        this.scene.fog = new THREE.Fog(style.fog, width * 0.28, reach * (themeName === 'Moon' ? 0.78 : 0.88));
 
         this.sky = new Sky(themeName, center, Math.min(this.camera.far * 0.9, reach * 2.4), this.sunDirection, Math.round(width * 31 + waterLevel * 7));
         group.add(this.sky.group);
@@ -108,16 +108,16 @@ export class Stage {
         sun.target.position.copy(center);
         sun.castShadow = true;
         sun.shadow.mapSize.set(2048, 2048);
-        const half = width * 0.66;
+        const half = width * 0.58;
         Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: width * 3.2 });
-        sun.shadow.bias = -0.0006;
-        sun.shadow.normalBias = 0.035;
-        sun.shadow.radius = 2;
+        sun.shadow.bias = -0.00028;
+        sun.shadow.normalBias = 0.022;
+        sun.shadow.radius = 1.5;
         group.add(sun, sun.target);
         this.sun = sun;
         // a soft fill from the other side so shadows are never black
-        const fill = new THREE.DirectionalLight(themeName === 'Moon' ? 0x4a5288 : 0xbfd8ff, themeName === 'Moon' ? 0.35 : 0.45);
-        fill.position.copy(center).add(new THREE.Vector3(-this.sunDirection.x, 0.5, -this.sunDirection.z).multiplyScalar(width));
+        const fill = new THREE.DirectionalLight(themeName === 'Moon' ? 0x76adff : 0xb9dcff, themeName === 'Moon' ? 1.2 : 0.72);
+        fill.position.copy(center).add(new THREE.Vector3(-this.sunDirection.x, 0.26, -this.sunDirection.z).multiplyScalar(width));
         fill.target.position.copy(center);
         group.add(fill, fill.target);
         return group;
@@ -148,6 +148,9 @@ export class CameraRig {
         this.shownDistance = null;
         this.autoPitch = 0; // a pitch the game wants at least (the aim camera looks a little more from above); dragging the camera wins
         this.shownPitch = null;
+        // The match can frame a long arc from one side without rotating the player's aim.
+        this.aimOffset = 0;
+        this.shownOffset = 0;
         // the bird's-eye view: { distance, pitch } wins over everything above while set; the wheel scales it (overrideZoom), dragging tilts it (overridePitch)
         this.override = null;
         this.overrideZoom = 1;
@@ -184,6 +187,7 @@ export class CameraRig {
     }
 
     shake(amount) {
+        if (document.documentElement.classList.contains('reduce-motion')) return;
         this.shakeAmount = Math.min(1.2, this.shakeAmount + amount);
     }
 
@@ -211,7 +215,9 @@ export class CameraRig {
         const wantedPitch = this.override ? this.override.pitch : this.manualPitch ? this.pitch : Math.max(this.pitch, this.autoPitch);
         this.shownPitch = this.shownPitch == null ? wantedPitch : this.shownPitch + (wantedPitch - this.shownPitch) * (1 - Math.exp(-dt * 3));
         const pitch = this.shownPitch;
-        const back = this.forward.multiplyScalar(-distance * Math.cos(pitch));
+        this.shownOffset += (this.aimOffset - this.shownOffset) * (1 - Math.exp(-dt * 5));
+        const viewYaw = this.yaw + this.shownOffset;
+        const back = new THREE.Vector3(Math.sin(viewYaw), 0, Math.cos(viewYaw)).multiplyScalar(-distance * Math.cos(pitch));
         const pos = this.target.clone().add(back);
         pos.y += distance * Math.sin(pitch);
         // never below the ground, and never behind a hill: sample the line of sight and lift the camera (smoothly) until it is free

@@ -55,6 +55,19 @@ public sealed class LocalGameTests : IAsyncLifetime
         Assert.Equal(404, (await _game.RequestAsync("GET", "/worlds/999/terrain", null, CancellationToken.None)).Status);
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(3, 3)]
+    [InlineData(null, 2)]
+    [InlineData(42, 2)]
+    public async Task QuickMatch_UsesTheChosenSupplyRate(int? crateRate, int expected)
+    {
+        var quick = await Post("/matches/quick", new { worldId = 1, bots = 1, crateRate });
+        var lobby = await Invoke("Join", quick.GetProperty("token").GetString()!);
+        Assert.Equal(expected, lobby!.Value.GetProperty("crateRate").GetInt32());
+    }
+
     [Fact]
     public async Task AQuickMatch_AgainstABot_IsPlayed_AndCountsInTheProfile()
     {

@@ -309,7 +309,11 @@ public sealed class MatchRoom
 
         Game = game;
         Status = MatchStatus.Running;
-        game.CurrentTeam = random.Next(game.Teams.Count) - 1;
+        // In solo play a bot must not be able to end a duel before the player gets a turn.
+        // NextTurn advances from the previous seat. Team indices can have gaps after a lobby change.
+        var solo = game.Teams.Count(t => !t.IsBot) == 1;
+        var first = solo ? game.Teams.FindIndex(t => !t.IsBot) : random.Next(game.Teams.Count);
+        game.CurrentTeam = first == 0 ? -1 : game.Teams[first - 1].Index;
         var outgoing = new List<Outgoing> { System("Das Spiel beginnt. Viel Glück, Löffelohren!") };
         NextTurn(now, outgoing, announce: false);
         outgoing.Insert(0, new Outgoing("Room", ToDto()));
