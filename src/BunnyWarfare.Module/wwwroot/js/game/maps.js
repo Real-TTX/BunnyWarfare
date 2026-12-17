@@ -1,4 +1,4 @@
-// Top-down maps of the islands for the cards (new match, open matches, lobby): water, beach, land by height in the colours of the theme, with hill shading.
+// Top-down maps for the cards and lobby. Each theme shades playable heights and hazards separately.
 import { worldTerrain, worlds } from './api.js';
 
 const PALETTES = {
@@ -9,6 +9,9 @@ const PALETTES = {
     Autumn: { deep: [26, 74, 110], shallow: [80, 170, 170], beach: [226, 204, 148], low: [200, 150, 60], high: [190, 90, 40], peak: [140, 128, 112] },
     Volcano: { deep: [150, 40, 10], shallow: [255, 120, 30], beach: [40, 36, 42], low: [64, 56, 62], high: [44, 38, 46], peak: [120, 60, 40] },
     Jungle: { deep: [16, 90, 90], shallow: [70, 200, 160], beach: [232, 214, 160], low: [70, 150, 50], high: [40, 110, 40], peak: [118, 130, 104] },
+    City: { deep: [25, 27, 55], shallow: [83, 68, 127], beach: [247, 126, 128], low: [82, 100, 177], high: [90, 181, 218], peak: [224, 249, 253] },
+    Foundry: { deep: [252, 114, 22], shallow: [255, 215, 72], beach: [245, 163, 62], low: [46, 49, 64], high: [82, 107, 120], peak: [179, 197, 197] },
+    Canyon: { deep: [71, 33, 42], shallow: [136, 59, 49], beach: [173, 71, 42], low: [205, 91, 52], high: [236, 147, 80], peak: [255, 221, 155] },
 };
 
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];

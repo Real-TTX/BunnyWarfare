@@ -79,9 +79,12 @@ public enum WorldTheme : short
     Autumn = 4,
     Volcano = 5,
     Jungle = 6,
+    City = 7,
+    Foundry = 8,
+    Canyon = 9,
 }
 
-/// <summary>A small island the bunnies fight on: generated from a seed and a few parameters.</summary>
+/// <summary>A battlefield generated from a seed and a few parameters.</summary>
 public sealed class World : SoftDeleteEntity
 {
     public string Name { get; set; } = string.Empty;
@@ -90,15 +93,16 @@ public sealed class World : SoftDeleteEntity
 
     public WorldTheme Theme { get; set; }
 
-    /// <summary>Points of the height map per side (the island is (GridSize - 1) * 0.5 m wide).</summary>
+    /// <summary>Points of the height map per side (the map is (GridSize - 1) * 0.5 m wide).</summary>
     public int GridSize { get; set; } = 96;
 
-    /// <summary>The height of the highest hills in metres.</summary>
+    /// <summary>The height scale of the terrain in metres.</summary>
     public double HillHeight { get; set; } = 7;
 
     /// <summary>0 = gentle, 1 = rugged.</summary>
     public double Roughness { get; set; } = 0.5;
 
+    /// <summary>The lethal plane, e.g. water, street level or molten metal.</summary>
     public double WaterLevel { get; set; }
 
     public double Gravity { get; set; } = 9.81;

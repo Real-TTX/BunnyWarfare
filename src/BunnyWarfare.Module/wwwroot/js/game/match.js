@@ -431,6 +431,9 @@ export class Match {
         if (s.turn) s.turn = { ...s.turn, phase: 'Resolving' };
         const shooter = world.bunnies.get(result.shooterId);
         const mine = shooter && shooter.team === s.myTeam?.index;
+        const pit = world.theme === 'City' || world.theme === 'Canyon';
+        const molten = world.theme === 'Foundry' || world.theme === 'Volcano';
+        const fall = pit ? 'Absturz!' : molten ? 'Brutzel!' : 'Plumps!';
         let damage = 0, knockouts = 0;
         const report = () => {
             const score = [damage ? `${damage} Schaden` : '', knockouts ? `${knockouts} K.O.` : ''].filter(Boolean);
@@ -453,7 +456,7 @@ export class Match {
                 }
             },
             death: (e, bunny) => {
-                this.floaters.add(bunny.position, e.cause === 'water' ? (world.theme === 'Volcano' ? 'Brutzel!' : 'Plumps!') : 'K.O.', 'ko');
+                this.floaters.add(bunny.position, e.cause === 'water' ? fall : 'K.O.', 'ko');
                 if (mine && bunny.team !== shooter.team) {
                     knockouts++;
                     report();
@@ -461,7 +464,9 @@ export class Match {
             },
             splash: point => {
                 world.effects.splash(point);
-                this.sound.splash();
+                if (pit) this.sound.boom(1);
+                else if (molten) this.sound.noise(0.65, { from: 4500, to: 440, gain: 0.3 });
+                else this.sound.splash();
             },
             ray: (from, to) => world.effects.ray(from, to),
             crate: e => this.onShotCrate(e),
@@ -644,7 +649,7 @@ export class Match {
         let tx = 0, tz = 0;
         if (isTargetWeapon(weapon.kind)) {
             if (!s.airTarget) {
-                toast('Erst ein Ziel auf der Insel anklicken.', 'info');
+                toast('Wähle zuerst ein Ziel auf der Karte.', 'info');
                 return;
             }
             if (weapon.kind === 'Teleport' && this.predict(this.currentBunny(), weapon, 0, 0, 1)?.blocked) {
@@ -1062,11 +1067,13 @@ export class Match {
         const camera = this.stage.camera;
         let outside = false, comfortable = true;
         const v = new THREE.Vector3();
+        // In portrait, leave room for the movement stick beside the bunny.
+        const lower = camera.aspect < .8 ? -.33 : -.42;
         const top = THREE.MathUtils.clamp(1 - (this.quick?.tour ? 265 : 202) / window.innerHeight, 0.5, 0.74);
         const include = point => {
             v.copy(point).project(camera);
-            if (v.z > 1 || Math.abs(v.x) > 0.86 || v.y < -0.42 || v.y > top) outside = true;
-            if (v.z > 1 || Math.abs(v.x) > 0.7 || v.y < -0.34 || v.y > top - 0.08) comfortable = false;
+            if (v.z > 1 || Math.abs(v.x) > 0.86 || v.y < lower || v.y > top) outside = true;
+            if (v.z > 1 || Math.abs(v.x) > 0.7 || v.y < lower + .08 || v.y > top - 0.08) comfortable = false;
         };
         include(this.focusPoint());
         include(s.aimView.end);
@@ -1125,7 +1132,7 @@ export class Match {
         if (retreat) return s.stamina < 0.01 ? 'Ausdauer verbraucht' : touch ? 'In Deckung laufen!' : 'Mit WASD in Deckung laufen!';
         if (targeting) {
             if (s.airTarget && s.blocked) return 'Wähle eine freie Stelle an Land';
-            return s.airTarget ? 'Ziel ändern oder bestätigen' : touch ? 'Auf das Ziel tippen' : 'Tippe auf die Insel, um ein Ziel zu setzen';
+            return s.airTarget ? 'Ziel ändern oder bestätigen' : touch ? 'Auf das Ziel tippen' : 'Klicke auf die Karte, um ein Ziel zu setzen';
         }
         if (s.charging) return touch ? 'Loslassen · Zum Abbrechen hochziehen' : 'An der Marke loslassen  ·  Esc bricht ab';
         if (touch) return charged ? 'Zum Drehen ziehen · Zum Laden halten' : 'Zum Drehen ziehen · Feuer antippen';
@@ -1209,7 +1216,7 @@ export class Match {
         // From directly behind, the arc overlaps the nameplate and the timer.
         // Leave the straight line view for close aiming and precision zoom.
         stage.rig.aimOffset = s.aimView && !stage.rig.manualZoom && this.selectedWeapon()?.kind !== 'Hitscan'
-            ? Math.min(0.52, stage.camera.aspect * 0.34) : 0;
+            ? Math.min(0.52, stage.camera.aspect * (stage.camera.aspect < .8 ? .22 : .34)) : 0;
         this.guide?.update(dt, stage.camera);
         // the camera keeps up tightly while the own bunny walks, elsewhere it glides
         stage.rig.followRate = this.walking ? 10 : 6;

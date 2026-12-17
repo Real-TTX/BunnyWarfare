@@ -5,7 +5,7 @@ Guidance for working in this repository. Keep it in sync with the code.
 ## What BunnyWarfare is
 
 A turn-based 2D and 3D artillery game with bunnies in the browser (genre: artillery/tactics; the names, characters, weapons and art are our own — do not copy other games).
-Multiplayer over SignalR, bots, small generated islands. BunnyWarfare is a **plugin of MatGame** (`../MatGame`, the master of the Mat games: accounts, guests,
+Multiplayer over SignalR, bots, generated islands and arenas. BunnyWarfare is a **plugin of MatGame** (`../MatGame`, the master of the Mat games: accounts, guests,
 device sign-in, portal, `/Admin`, discovery for the apps). It runs in three ways from one code base:
 
 - **On a MatGame master** (Docker): the player app at `/bunnywarfare/`, its API at `/bunnywarfare/api`, the hub at `/bunnywarfare/hub`, its admin pages at `/Admin/BunnyWarfare`.
@@ -14,7 +14,7 @@ device sign-in, portal, `/Admin`, discovery for the apps). It runs in three ways
 
 **Klassik 2D** runs without WebGL. Local hotseat and bot games use the fixed-step simulation in `side/game.js` and have no profile rewards. Online games use `/hub/side` with guests or accounts. Core/Game/Side simulates online rounds. Module/Game/Side restores paused rooms from PostgreSQL. `SideMatchLogic` saves the checkpoint and credits each finished round once using the same XP, unlocks and leaderboard as 3D. Both 2D modes share the Canvas 2D renderer and trajectory guide.
 
-**Players see the full-screen app** (illustrated home screen with sign-in, server selection, Inseltour, lobbies, leaderboard, profile and wardrobe, interactive 3D islands and matches).
+**Players see the full-screen app** (illustrated home screen with sign-in, server selection, Welttour, lobbies, leaderboard, profile and wardrobe, interactive 3D maps and matches).
 **Only administrators** see the classic MatUi pages, inside MatGame's admin shell.
 Stack: **.NET 10**, Razor class library, SignalR, EF Core + **PostgreSQL 17** (MatGame's database, schema `bunnywarfare`), three.js r187 (vendored, no build step).
 
@@ -81,7 +81,8 @@ scripts/                   redeploy.ps1/.sh (MatGame's stack), logo.js, icons.ps
 
 - The server (or offline the app) is authoritative: `Simulation.Fire` changes terrain and bunnies and returns a `ShotResult` timeline that the browsers play. Browsers only send intentions.
 - `Terrain` heights are float32 and the crater formula is duplicated in `wwwroot/js/game` — keep both identical.
-- `Terrain.Generate` shapes the island per theme (warped coast, beaches/cliffs, pond, ridges, dunes, craters) and keeps the outer 9 cells under water; the client extends the sea floor beyond the map (`world/`), so no edge is visible. Tests hold the border depth and the land share.
+- `Terrain.Arenas.cs` generates the destructible rooftops, catwalks and canyon. The client uses `world/surfaces.js` on the height field, `world/venues.js` for scenery and hazard planes, and instanced props in `world/vegetation.js`. Selection uses the theme and previews use the height hash. Append stages in `tour.js` to preserve progress.
+- For island maps `Terrain.Generate` shapes the island per theme (warped coast, beaches/cliffs, pond, ridges, dunes, craters) and keeps the outer 9 cells under water; the client extends the sea floor beyond the map (`world/`), so no edge is visible. Tests hold the border depth and the land share.
 - Themes: Meadow, Snow, Desert, Moon, Autumn, Volcano (the liquid is lava: same WaterLevel rule), Jungle. `Terrain.CarveLandmarks` cuts walkable caves (and the jungle temple) with exactly flat floors; the browser finds them by that flat value (`world/landmarks.js`) and dresses them (`world/buildings.js`) — decoration only, no collision, cleared by craters. `SeedLogic` adds missing seeded worlds and weapons (`SeedContent`) to existing databases (by name or seed).
 - The aim help (`aim.js`) mirrors `Simulation.Fly`/`Ray`/airstrike drops (Dt, MaxSpeed, factors 0.8/0.9, bounce 0.45/0.35, bunny radius) — change both together. The own bunny ignores the echo of its own `Moved` (only corrections snap it).
 - Progression: `Player.Xp` grows in `MatchLogic.FinishAsync` (`PlayerRules.AddMatch` = `Cosmetics.XpForMatch`, players only, never for aborted matches); the room computes the same XP for the result screen; offline `BunnyWarfareLocal` adds it to the local profile. The look (`Fur`, `Outfit`, `Face`, `Frame`) is stored on the player and copied to `MatchTeam`; the keys in `Cosmetics.cs` are a contract with `bunny.js`/`portrait.js` — never rename one, add new ones at the end. `SaveLookAsync` refuses locked items, administrators may give anything. Bots and the preview island wear random looks (often wild ones).

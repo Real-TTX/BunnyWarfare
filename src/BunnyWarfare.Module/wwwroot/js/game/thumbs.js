@@ -6,6 +6,7 @@
 //   worldShot(worldId) → Promise<string>        the URL of the screenshot
 //   shotElement(worldId, className?) → element  a box with the flat map that turns into the screenshot when it is ready
 import * as THREE from 'three';
+import { isVenue } from './world/surfaces.js';
 import { Stage } from './scene.js';
 import { World } from './world.js';
 import { activeParticles, setActiveParticles } from './effects.js';
@@ -16,6 +17,7 @@ const VERSION = 'v3';
 // These photographs come from render() below. The terrain is the key, since a custom
 // server can rename any island, replace it, or use a completely different set of ids.
 const bundled = new Set([
+    'City-1y0vm3h', 'Foundry-e77vpu', 'Canyon-118ngaw',
     'Autumn-9jfd0y', 'Desert-14ahean', 'Desert-w049hr', 'Jungle-u0kao6',
     'Meadow-1oinlc3', 'Meadow-1wo4jif', 'Moon-1vtrdiv', 'Moon-dhshhx',
     'Snow-1qhpjc8', 'Snow-sfnh79', 'Volcano-7opydj', 'Volcano-paqoau',
@@ -62,10 +64,12 @@ function render(dto) {
         const w = world.width;
         const rig = s.rig;
         rig.yaw = Math.PI * 0.78 + (dto.world.size % 7) * 0.12;
-        rig.pitch = 0.54;
-        rig.distance = Math.max(20, w * 0.76);
+        const arena = isVenue(dto.world.theme);
+        rig.pitch = arena ? 0.61 : 0.54;
+        rig.distance = Math.max(20, w * (arena ? .94 : .76));
         rig.maxDistance = 200;
-        rig.focus(new THREE.Vector3(w / 2, dto.world.waterLevel + 1.45, w / 2), true);
+        const level = dto.world.waterLevel;
+        rig.focus(new THREE.Vector3(w / 2, level + (arena ? (world.data.top - level) * .5 : 1.45), w / 2), true);
         // let the plants, the water and the bunnies settle into a pose
         for (let i = 0; i < 8; i++) {
             world.update(1 / 30, 4 + i / 30);

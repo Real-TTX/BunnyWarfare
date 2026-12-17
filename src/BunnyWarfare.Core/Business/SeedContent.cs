@@ -74,11 +74,11 @@ public static class SeedContent
         new()
         {
             Name = "Hasenloch", Kind = WeaponKind.Teleport, Damage = 0, BlastRadius = 0, AmmoPerMatch = 0, SortOrder = 70,
-            Description = "Nur aus Kisten: ein Ziel auf der Insel wählen – der Hase buddelt sich ein und taucht dort wieder auf.",
+            Description = "Nur aus Kisten: ein Ziel auf der Karte wählen – der Hase buddelt sich ein und taucht dort wieder auf.",
         },
     ];
 
-    /// <summary>More islands in every theme and size: small duel maps (64–72 points), medium ones and a few big ones (up to 124 points).</summary>
+    /// <summary>Additional battlefields. Append new maps to preserve existing offline world ids.</summary>
     public static IReadOnlyList<World> LaterWorlds() =>
     [
         new()
@@ -120,6 +120,21 @@ public static class SeedContent
         {
             Name = "Doppelkrater", Theme = WorldTheme.Moon, GridSize = 108, HillHeight = 7, Roughness = 0.8, WaterLevel = -1.5, Gravity = 3.2, MaxWind = 0, Seed = 9090,
             Description = "Zwei Krater, eine Mondbasis, endlose Flugbahnen. Wer hier daneben schießt, trifft vielleicht die Erde.",
+        },
+        new()
+        {
+            Name = "Neonviertel", Theme = WorldTheme.City, GridSize = 112, HillHeight = 9, Roughness = 0.5, WaterLevel = 0, Gravity = 9.81, MaxWind = 4, Seed = 47101,
+            Description = "Über Stege von Dach zu Dach. Nimm die Kreuzung ins Visier und lass dich nicht auf die Straße fegen.",
+        },
+        new()
+        {
+            Name = "Stahlwerk", Theme = WorldTheme.Foundry, GridSize = 96, HillHeight = 6, Roughness = 0.45, WaterLevel = 0, Gravity = 9.81, MaxWind = 2, Seed = 47102,
+            Description = "Acht schmale Stege führen zum Hochofen. Auf dem inneren Ring hast du freie Schussbahn, aber unter dir glüht die Schmelze.",
+        },
+        new()
+        {
+            Name = "Rotsteinschlucht", Theme = WorldTheme.Canyon, GridSize = 124, HillHeight = 10, Roughness = 0.55, WaterLevel = 0, Gravity = 9.81, MaxWind = 6, Seed = 47103,
+            Description = "Zwei Felsbrücken überspannen den Abgrund. Schieß von den oberen Terrassen oder such Deckung zwischen den Felstürmen.",
         },
     ];
 

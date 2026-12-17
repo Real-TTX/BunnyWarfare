@@ -8,7 +8,7 @@ public sealed record WorldRow(long Id, string Name, WorldTheme Theme, int GridSi
 public sealed record WorldInput(long Id, string Name, string Description, WorldTheme Theme, int GridSize, double HillHeight, double Roughness, double WaterLevel,
     double Gravity, double MaxWind, int Seed, bool IsEnabled);
 
-/// <summary>The worlds: small islands, generated from a seed.</summary>
+/// <summary>The battlefields generated from a seed.</summary>
 public static class WorldLogic
 {
     public const int MinGridSize = GameRules.MinGridSize;
@@ -16,7 +16,7 @@ public static class WorldLogic
 
     public static string ThemeName(WorldTheme theme) => GameRules.ThemeName(theme);
 
-    /// <summary>The width of an island in metres.</summary>
+    /// <summary>The width of the map in metres.</summary>
     public static double WidthOf(int gridSize) => GameRules.WidthOf(gridSize);
 
     private static IQueryable<World> Alive(AppDbContext db) => db.Worlds.Where(w => w.UpdateState != UpdateState.Deleted);
@@ -145,7 +145,7 @@ public static class WorldLogic
 
         if (input.HillHeight is < 1 or > 20)
         {
-            throw new BusinessException("Die Hügelhöhe liegt zwischen 1 und 20 m.", nameof(WorldInput.HillHeight));
+            throw new BusinessException("Die Geländehöhe liegt zwischen 1 und 20 m.", nameof(WorldInput.HillHeight));
         }
 
         if (input.Roughness is < 0 or > 1)
@@ -155,7 +155,7 @@ public static class WorldLogic
 
         if (input.WaterLevel is < -2 or > 4)
         {
-            throw new BusinessException("Der Wasserstand liegt zwischen -2 und 4 m.", nameof(WorldInput.WaterLevel));
+            throw new BusinessException("Die Absturzgrenze liegt zwischen -2 und 4 m.", nameof(WorldInput.WaterLevel));
         }
 
         if (input.Gravity is < 1 or > 25)

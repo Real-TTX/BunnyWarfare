@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import * as M from './models.js';
 import * as B from './buildings.js';
+import * as F from './fixtures.js';
+import { isVenue } from './surfaces.js';
 import { seeded, windify, noise2, fbm2 } from './util.js';
 import { findLandmarks, findVolcano, findPonds } from './landmarks.js';
 import { lavaMaterial, waterfallMaterial } from './water.js';
@@ -236,6 +238,12 @@ export class Vegetation {
         const shore = p => p.a > -0.15 && p.a < 0.35 && p.slope < 0.5;
         const centres = (count, accept) => scatter.place(count, accept, { bunnyGap: 0 });
 
+        if (isVenue(theme)) {
+            this.arena(scatter, random, n);
+            this.reveal();
+            return;
+        }
+
         // the landmarks of the server (caves, the temple terrace) keep the decoration out; a house takes the best flat spot first
         this.landmarks = findLandmarks(data);
         for (const l of this.landmarks) {
@@ -257,9 +265,78 @@ export class Vegetation {
         }
         this.caves(random);
         for (const l of this.landmarks) if (l.kind === 'temple') this.temple(scatter, random, l);
+        this.reveal();
+    }
+
+    reveal() {
+        const { grass, decal } = this.mats;
         this.focus = { value: new THREE.Vector4(0, 0, 0, 0) };
         for (const mat of this.materials) {
             if (mat !== grass && mat !== decal) revealBunny(mat, this.focus);
+        }
+    }
+
+    arena(scatter, random, n) {
+        const { solid, smooth, plants } = this.mats;
+        const w = this.data.width;
+        const add = (name, geometry, spots, mat = solid) => this.add(geometry, mat, spots, { name });
+        const at = (x, z, rot = 0, s = 1) => {
+            const y = this.data.heightAt(x, z);
+            if (y <= this.data.waterLevel || scatter.nearBunny(x, z, 1.5) || this.data.slopeAt(x, z) > .5) return null;
+            return { x, y, z, rot, s, r: .48 };
+        };
+
+        if (this.theme === 'City') {
+            const fans = [], relays = [];
+            for (let row = 0; row < 4; row++) {
+                for (let col = 0; col < 4; col++) {
+                    const x = (col + .5) * w / 4, z = (row + .5) * w / 4;
+                    const dx = (row % 2 ? -1 : 1) * w * .051;
+                    const dz = (col % 2 ? -1 : 1) * w * .051;
+                    const housing = at(x + dx, z + dz, col * Math.PI / 2, Math.min(1.15, w / 49));
+                    if (housing) fans.push(housing);
+                    const antenna = at(x - dx * 1.27, z - dz * 1.27, row * Math.PI / 2);
+                    if (antenna && (row + col) % 3) relays.push(antenna);
+                }
+            }
+            add('fans', F.airHandler(), fans);
+            add('aerials', F.relay(), relays);
+        } else if (this.theme === 'Foundry') {
+            const racks = [], drums = [];
+            // Locate the staggered steel stacks by height, also for custom seeds.
+            for (const side of [-1, 1]) for (const end of [-1, 1]) for (const alongX of [true, false]) {
+                let peak = null;
+                for (let i = 16; i <= 22; i++) {
+                    const a = w * (.5 + end * i / 100), b = w * (.5 + side * .375);
+                    const p = alongX ? at(a, b) : at(b, a, Math.PI / 2);
+                    if (p && (!peak || p.y > peak.y || (p.y === peak.y && i <= 19))) peak = p;
+                }
+                if (peak) racks.push({ ...peak, s: Math.min(1.56, w / 33) });
+                for (const i of [.369,.391]) {
+                    const a = w * (.5 + end * i), b = w * (.5 + side * .398);
+                    const p = alongX ? at(a, b) : at(b, a);
+                    if (p) drums.push(p);
+                }
+            }
+            add('pipes', F.pipeRack(), racks);
+            add('drums', F.drum(), drums);
+        } else {
+            const posts = [];
+            for (const z of [.25, .75]) for (const side of [-1, 1]) for (const end of [-1, 1]) {
+                const p = at(w * (.5 + .058 * Math.sin(z * Math.PI * 2) + end * .071), w * (z + side * .024));
+                if (p) posts.push(p);
+            }
+            add('crossing', F.crossingPost(), posts);
+            const dry = p => p.a > .4 && p.slope < .48 && Math.abs(p.x / w - .5 - .058 * Math.sin(p.z / w * 2 * Math.PI)) > .083;
+            const spots = (area, r, min, max) => scatter.place(n(1 / area), dry, { bunnyGap: r + .9, big: r })
+                .map(p => item(p, random, random.range(min, max), { r, dy: -.06 }));
+            add('sandstone', M.sandstone(615), spots(76, .86, .51, 1.27));
+            add('cactus', M.saguaro(31), spots(68, .68, .59, 1.18), smooth);
+            add('pear', M.pricklyPear(8), spots(58, .54, .62, 1.14), smooth);
+            add('rocks', M.rock(91, ['#c56133', '#81312e']), spots(23, .42, .3, 1.14));
+            add('skull', M.cattleSkull(), spots(355, .59, .87, 1.15), smooth);
+            add('brush', M.dryBush(37), spots(14, .3, .52, .94), plants);
+            this.grassLayers(scatter, random, n, dry, [['#894433', '#c18832', '#ffd862', .34]], .6);
         }
     }
 

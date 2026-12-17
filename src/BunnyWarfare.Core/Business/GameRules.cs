@@ -41,10 +41,13 @@ public static class GameRules
         WorldTheme.Autumn => "Herbstwald",
         WorldTheme.Volcano => "Vulkaninsel",
         WorldTheme.Jungle => "Dschungel",
+        WorldTheme.City => "Großstadt",
+        WorldTheme.Foundry => "Gießerei",
+        WorldTheme.Canyon => "Canyon",
         _ => theme.ToString(),
     };
 
-    /// <summary>The width of an island in metres.</summary>
+    /// <summary>The width of the map in metres.</summary>
     public static double WidthOf(int gridSize) => (gridSize - 1) * Game.Terrain.CellSize;
 
     /// <summary>A team name for a new player ("Team Hoppel", at most 40 characters).</summary>

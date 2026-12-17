@@ -375,6 +375,9 @@ class Chunks {
 // ---------------------------------------------------------------- effects
 
 const GROUND = {
+    City: [0x929ab2, 0x58638d, 0x292848, 0xde7372],
+    Foundry: [0x506273, 0xee7833, 0x2a2331, 0xffc744],
+    Canyon: [0xe29b54, 0xbb5335, 0x9f4333, 0xffcf82],
     Meadow: [0x5fa83a, 0x6b4a2f, 0x8a6a45, 0x4c8a2c],
     Snow: [0xffffff, 0xe6eef5, 0xb9c6d2, 0x8e99a6],
     Desert: [0xe8c27a, 0xd4a75f, 0xc9964f, 0xb07a3c],
@@ -550,7 +553,13 @@ export class Effects {
     splash(at) {
         const level = at.y;
         // A crown of water or lava surges up and fans out, followed by concentric waves.
-        const lava = this.theme === 'Volcano';
+        if (this.theme === 'City' || this.theme === 'Canyon') {
+            const colors = GROUND[this.theme];
+            this.particles.emit(at, { count: 36, speed: 3.4, up: 5, colors, life: .88, gravity: 1, size: .13 });
+            this.particles.emit(at, { count: 22, speed: 2.7, up: 1.3, colors, life: 1.05, gravity: 0, size: .28, grow: 1.9, ring: true, drag: 2 });
+            return;
+        }
+        const lava = this.theme === 'Volcano' || this.theme === 'Foundry';
         const spray = new THREE.Mesh(sprayGeometry, new THREE.MeshStandardMaterial({
             vertexColors: true, color: lava ? 0xff851f : 0xe6f6ff, emissive: lava ? 0xd83900 : 0x203652,
             transparent: true, roughness: 0.24,

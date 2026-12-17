@@ -17,7 +17,7 @@
     {
         <md-table caption="Welten">
             <thead>
-                <tr><th scope="col">Welt</th><th scope="col">Thema</th><th scope="col" class="mat-num">Größe</th><th scope="col" class="mat-num mat-hide-sm">Hügel</th><th scope="col" class="mat-num mat-hide-sm">Schwerkraft</th><th scope="col" class="mat-num mat-hide-sm">Wind</th><th scope="col" class="mat-num mat-hide-sm">Spiele</th><th scope="col">Status</th><th scope="col"><span class="mat-sr-only">Aktionen</span></th></tr>
+                <tr><th scope="col">Welt</th><th scope="col">Thema</th><th scope="col" class="mat-num">Größe</th><th scope="col" class="mat-num mat-hide-sm">Höhe</th><th scope="col" class="mat-num mat-hide-sm">Schwerkraft</th><th scope="col" class="mat-num mat-hide-sm">Wind</th><th scope="col" class="mat-num mat-hide-sm">Spiele</th><th scope="col">Status</th><th scope="col"><span class="mat-sr-only">Aktionen</span></th></tr>
             </thead>
             <tbody>
                 @foreach (var w in Model.Items)
@@ -26,7 +26,7 @@
                         <td data-label="Welt"><a href="/Admin/BunnyWarfare/Worlds/Edit?id=@w.Id">@w.Name</a></td>
                         <td data-label="Thema"><span class="bw-theme bw-theme--@w.Theme.ToString().ToLowerInvariant()">@WorldLogic.ThemeName(w.Theme)</span></td>
                         <td data-label="Größe" class="mat-num mat-mono">@Ui.Number(WorldLogic.WidthOf(w.GridSize), "0") m</td>
-                        <td data-label="Hügel" class="mat-num mat-mono mat-hide-sm">@Ui.Number(w.HillHeight) m</td>
+                        <td data-label="Höhe" class="mat-num mat-mono mat-hide-sm">@Ui.Number(w.HillHeight) m</td>
                         <td data-label="Schwerkraft" class="mat-num mat-mono mat-hide-sm">@Ui.Number(w.Gravity)</td>
                         <td data-label="Wind" class="mat-num mat-mono mat-hide-sm">@Ui.Number(w.MaxWind)</td>
                         <td data-label="Spiele" class="mat-num mat-mono mat-hide-sm">@w.Matches</td>

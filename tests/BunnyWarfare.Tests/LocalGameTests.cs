@@ -45,7 +45,7 @@ public sealed class LocalGameTests : IAsyncLifetime
     public async Task TheWorlds_AreTheSeededOnes_WithTerrainAndShowcase()
     {
         var worlds = await Get("/worlds");
-        Assert.True(worlds.GetArrayLength() >= 12);
+        Assert.True(worlds.GetArrayLength() >= 15);
         var first = worlds[0];
         Assert.Equal("Möhrenwiese", first.GetProperty("name").GetString());
         var terrain = await Get($"/worlds/{first.GetProperty("id").GetInt64()}/terrain");
@@ -53,6 +53,22 @@ public sealed class LocalGameTests : IAsyncLifetime
         var showcase = await Get($"/showcase?worldId={first.GetProperty("id").GetInt64()}");
         Assert.Equal("Möhrenwiese", showcase.GetProperty("world").GetProperty("name").GetString());
         Assert.Equal(404, (await _game.RequestAsync("GET", "/worlds/999/terrain", null, CancellationToken.None)).Status);
+    }
+
+    [Theory]
+    [InlineData(13, "City")]
+    [InlineData(14, "Foundry")]
+    [InlineData(15, "Canyon")]
+    public async Task ArenaPreview_MatchesTheQuickMatch(int id, string theme)
+    {
+        var preview = await Get($"/worlds/{id}/terrain");
+        Assert.Equal(theme, preview.GetProperty("theme").GetString());
+        var quick = await Post("/matches/quick", new { worldId = id, bots = 1 });
+        var lobby = await Invoke("Join", quick.GetProperty("token").GetString()!);
+        Assert.Equal(theme, lobby!.Value.GetProperty("theme").GetString());
+        await Invoke("AddBot", "Normal");
+        await Invoke("Start");
+        Assert.Equal(preview.GetProperty("heights").GetString(), _game.Rooms.Single().Game!.Terrain.ToBase64());
     }
 
     [Theory]

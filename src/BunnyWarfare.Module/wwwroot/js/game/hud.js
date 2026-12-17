@@ -143,7 +143,7 @@ export class Hud {
         });
 
         const right = el('div', 'stack', [
-            el('h3', 'h3', [icon('globe-map'), document.createTextNode('Insel')]),
+            el('h3', 'h3', [icon('globe-map'), document.createTextNode('Karte')]),
             map, worldName, rules,
         ]);
         left.append(el('div', 'lobby-chat', [el('h3', 'h3', [icon('message-square'), document.createTextNode('Chat')]), chatLog, chatForm]));
@@ -218,9 +218,9 @@ export class Hud {
             className: 'btn primary', iconName: tour?.next ? 'arrow-right' : quick ? 'refresh' : 'play',
         });
         const foot = el('div', 'panel-foot', [
-            actions.view ? button(null, { className: 'round-btn', title: 'Insel ansehen', iconName: 'eye', onClick: actions.view }) : null,
+            actions.view ? button(null, { className: 'round-btn', title: 'Karte ansehen', iconName: 'eye', onClick: actions.view }) : null,
             el('span', 'spacer'),
-            button(tour ? 'Zur Inseltour' : 'Zum Menü', { iconName: 'home', onClick: actions.menu }),
+            button(tour ? 'Zur Welttour' : 'Zum Menü', { iconName: 'home', onClick: actions.menu }),
             again,
         ]);
         again.onclick = async () => {

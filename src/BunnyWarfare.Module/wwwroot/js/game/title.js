@@ -78,7 +78,7 @@ export function startScreen(menu, layer, player = null) {
         nav.append(
             action('Schnellspiel', 'play', () => menu.showQuick(), true),
             action('Klassik 2D', 'gamepad', classic, false, el('small', 'tour-count classic-tag', online ? 'Online' : 'Lokal')),
-            action('Inseltour', 'compass', () => menu.showTour(), false, stars),
+            action('Welttour', 'compass', () => menu.showTour(), false, stars),
             action('Mehrspieler', 'users', () => menu.showOnline()),
             action('Eigene Partie', 'sliders', () => menu.showCreate()),
         );

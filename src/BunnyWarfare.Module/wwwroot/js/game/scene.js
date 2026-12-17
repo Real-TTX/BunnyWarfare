@@ -4,6 +4,9 @@ import { Sky, skyOf } from './world/sky.js';
 import { disposeTree } from './world/util.js';
 
 const THEMES = {
+    City: { sun: 0xffc7ba, sunIntensity: 2.45, hemiSky: 0xb7caff, hemiGround: 0xad78dd, hemiIntensity: 1.65, exposure: 1.06 },
+    Foundry: { sun: 0xffddbe, sunIntensity: 2.6, hemiSky: 0xd8eaff, hemiGround: 0xff6830, hemiIntensity: 1.63, exposure: 1.08 },
+    Canyon: { sun: 0xffebc0, sunIntensity: 3.1, hemiSky: 0xc3ebff, hemiGround: 0xffb287, hemiIntensity: 1.62, exposure: 1.02 },
     Meadow: { sun: 0xffefd0, sunIntensity: 3.1, hemiSky: 0xbeeaff, hemiGround: 0xe2c8a9, hemiIntensity: 1.55, exposure: 1.02 },
     Snow: { sun: 0xffefdf, sunIntensity: 2.35, hemiSky: 0xbadfff, hemiGround: 0xc3deff, hemiIntensity: 1.7, exposure: 0.94 },
     Desert: { sun: 0xffdfae, sunIntensity: 3.05, hemiSky: 0xc5ddff, hemiGround: 0xffc48d, hemiIntensity: 1.6, exposure: 1.02 },
@@ -90,7 +93,7 @@ export class Stage {
         this.camera.updateProjectionMatrix();
 
         // the sun: high in the south-west, a little warmer in the desert
-        const sunDirection = themeName === 'Desert' ? new THREE.Vector3(0.55, 0.62, -0.5) : themeName === 'Moon' ? new THREE.Vector3(-0.6, 0.55, -0.45)
+        const sunDirection = themeName === 'City' ? new THREE.Vector3(-0.2, 0.29, -0.75) : themeName === 'Desert' ? new THREE.Vector3(0.55, 0.62, -0.5) : themeName === 'Moon' ? new THREE.Vector3(-0.6, 0.55, -0.45)
             : themeName === 'Autumn' ? new THREE.Vector3(0.6, 0.45, -0.45) : themeName === 'Volcano' ? new THREE.Vector3(-0.55, 0.42, -0.5) : new THREE.Vector3(0.55, 0.65, -0.45);
         this.sunDirection = sunDirection.normalize();
 

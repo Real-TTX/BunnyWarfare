@@ -23,14 +23,14 @@ public readonly record struct V3(double X, double Y, double Z)
 }
 
 /// <summary>
-/// The island: a square height map of <see cref="Size"/> x <see cref="Size"/> points, <see cref="CellSize"/> apart, from (0, 0) to (Width, Width).
+/// A square height map of <see cref="Size"/> x <see cref="Size"/> points, <see cref="CellSize"/> apart, from (0, 0) to (Width, Width).
 /// Heights are float32, exactly as the browser keeps them, so a crater the browser digs with the same formula ends up the same.
 /// </summary>
-public sealed class Terrain
+public sealed partial class Terrain
 {
     public const double CellSize = 0.5;
 
-    /// <summary>Below the island there is nothing but water (or space).</summary>
+    /// <summary>Below the battlefield all projectiles and bunnies are lost.</summary>
     public const double Abyss = -12;
 
     /// <summary>Craters never dig deeper than this.</summary>
@@ -137,7 +137,7 @@ public sealed class Terrain
     }
 
     /// <summary>
-    /// Generates an island from a seed. The coast is a domain-warped noise shape (bays, capes, a few islets), the shore is a beach in most
+    /// Generates a battlefield from a seed. On islands, the coast is a domain-warped noise shape (bays, capes, a few islets), the shore is a beach in most
     /// places and a cliff in some, the inland has hills by fractal noise, and the theme adds its own landform: a pond on the meadow,
     /// ridged peaks in the snow, wind-blown dunes in the desert, impact craters on the moon. The outer cells of the map are always deep
     /// under the water, so the island never touches the border. The same parameters always give the same island.
@@ -145,8 +145,13 @@ public sealed class Terrain
     public static Terrain Generate(int size, int seed, double hillHeight, double roughness, double waterLevel, Data.WorldTheme theme = Data.WorldTheme.Meadow,
         List<Landmark>? landmarks = null)
     {
-        var heights = new float[size * size];
         var rough = Math.Clamp(roughness, 0, 1);
+        if (theme is Data.WorldTheme.City or Data.WorldTheme.Foundry or Data.WorldTheme.Canyon)
+        {
+            return GenerateArena(size, seed, hillHeight, rough, waterLevel, theme);
+        }
+
+        var heights = new float[size * size];
         var persistence = 0.38 + 0.25 * rough;
         var center = (size - 1) / 2.0;
         var random = new Random(seed);

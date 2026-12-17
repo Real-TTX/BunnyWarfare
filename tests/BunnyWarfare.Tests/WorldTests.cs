@@ -4,14 +4,20 @@ using BunnyWarfare.Game;
 
 namespace BunnyWarfare.Tests;
 
-/// <summary>The islands of every theme and size: shape, landmarks (caves, temple), room for the bunnies.</summary>
+/// <summary>Island shapes and landmarks (caves, temple), and room for bunnies on all maps.</summary>
 public sealed class WorldTests
 {
     /// <summary>The worlds a server seeds (the first four of the empty database and the later ones).</summary>
-    public static TheoryData<string> SeededWorlds()
+    public static TheoryData<string> SeededWorlds() => Names(AllSeeded());
+
+    public static TheoryData<string> SeededIslands() => Names(AllSeeded().Where(IsIsland));
+
+    private static bool IsIsland(World world) => world.Theme is not (WorldTheme.City or WorldTheme.Foundry or WorldTheme.Canyon);
+
+    private static TheoryData<string> Names(IEnumerable<World> worlds)
     {
         var data = new TheoryData<string>();
-        foreach (var w in AllSeeded())
+        foreach (var w in worlds)
         {
             data.Add(w.Name);
         }
@@ -52,8 +58,8 @@ public sealed class WorldTests
     }
 
     [Theory]
-    [MemberData(nameof(SeededWorlds))]
-    public void SeededWorld_IsAnIsland_WithDeepBorders(string name)
+    [MemberData(nameof(SeededIslands))]
+    public void SeededIsland_HasDeepBorders(string name)
     {
         AssertIsland(Generate(Seeded(name)));
     }
@@ -66,7 +72,7 @@ public sealed class WorldTests
     [InlineData(WorldTheme.Autumn)]
     [InlineData(WorldTheme.Volcano)]
     [InlineData(WorldTheme.Jungle)]
-    public void EveryTheme_InEverySize_IsAnIsland(WorldTheme theme)
+    public void IslandThemes_HaveDeepBorders_InEverySize(WorldTheme theme)
     {
         foreach (var size in new[] { 48, 64, 96, 124, 160 })
         {
@@ -80,9 +86,9 @@ public sealed class WorldTests
     }
 
     [Fact]
-    public void TheNewWorlds_HaveCaves_AndTheJungleATemple()
+    public void AdditionalIslands_HaveCaves_AndTheJungleATemple()
     {
-        foreach (var w in SeedContent.LaterWorlds())
+        foreach (var w in SeedContent.LaterWorlds().Where(IsIsland))
         {
             var landmarks = new List<Terrain.Landmark>();
             Generate(w, landmarks);
@@ -99,7 +105,7 @@ public sealed class WorldTests
     }
 
     [Theory]
-    [MemberData(nameof(SeededWorlds))]
+    [MemberData(nameof(SeededIslands))]
     public void Landmarks_AreFlat_AndCavesCanBeWalkedIntoAndOutOf(string name)
     {
         var w = Seeded(name);

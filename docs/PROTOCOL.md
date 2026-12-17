@@ -100,7 +100,7 @@ the app is too old. Offline `BunnyWarfare.Local` answers the same paths with the
 | Method | Path (below `/bunnywarfare/api`) | Body / query | Answer |
 |---|---|---|---|
 | GET | `/session` (anonymous) | | `{ signedIn, player: { id, displayName, isGuest, isAdmin, teamName, teamColor, fur, outfit, face, frame, level } \| null, version }` (offline also `offline: true`) |
-| GET | `/showcase?worldId=` (anonymous) | | `{ world: WorldDto, teams, bunnies }` — the island behind the menu |
+| GET | `/showcase?worldId=` (anonymous) | | `{ world: WorldDto, teams, bunnies }` — the 3D preview of a map |
 | GET | `/home` | | `{ player: { level, xp, fur, outfit, face, frame, teamColor }, announcement, stats: { gamesPlayed, gamesWon, kills, damageDealt, rank }, history[] (with xpGained) }` (guests: rank 0) |
 | GET | `/settings` | | `{ defaultTurnSeconds, maxTeamsPerMatch }` |
 | GET | `/worlds` | | `[{ id, name, description, theme, themeName, gridSize, width, gravity, maxWind }]` |
@@ -112,7 +112,9 @@ the app is too old. Offline `BunnyWarfare.Local` answers the same paths with the
 | GET/PUT | `/profile` | `{ teamName, teamColor }` (offline also `displayName`) | `{ displayName, isGuest, teamName, teamColor, fur, outfit, face, frame, level, xp, xpAtLevel, xpForNext, maxLevel, stats, wardrobe[{ kind, name, items[{ key, name, unlocked, requirement, wild, level }] }], colors[] }` |
 | PUT | `/profile/look` | `{ fur, outfit, face, frame }` | the profile; `400` when an item is unknown or still locked (`field` = the kind) |
 
-Inseltour creates a private match with `POST /matches`, then uses the regular lobby commands to add bots and start. In all matches with exactly one human team that team goes first. Other matches choose a random starting team. The client stores only the best star count per stage locally, keyed by server and player. This record never grants XP or server-side rewards.
+The themes `City`, `Foundry` and `Canyon` use the same height field, movement rules and crater updates as the islands. For these themes `waterLevel` is the fatal drop to the street, molten steel or canyon floor. The hazard still uses the `water` event cause.
+
+Welttour creates a private match with `POST /matches`, then uses the regular lobby commands to add bots and start. In all matches with exactly one human team that team goes first. Other matches choose a random starting team. The client stores only the best star count per stage locally, keyed by server and player. This record never grants XP or server-side rewards.
 
 Requests without a sign-in get `401`. The admin pages (`/Admin/BunnyWarfare/...`, inside MatGame's admin shell) are for MatGame's administrators.
 

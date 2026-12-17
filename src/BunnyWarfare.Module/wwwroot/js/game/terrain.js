@@ -3,6 +3,7 @@
 // HeightAt and Crater are the same formulas as Game/Terrain.cs, so the browser digs exactly what the server dug.
 import * as THREE from 'three';
 import { GLSL_NOISE, fbm2, noise2 } from './world/util.js';
+import { isVenue } from './world/surfaces.js';
 
 export const CELL = 0.5;
 export const BEDROCK = -6;
@@ -449,6 +450,20 @@ export class TerrainMesh {
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geometry.setAttribute('bwInfo', new THREE.BufferAttribute(new Float32Array(s * s * 2), 2));
         geometry.setAttribute('bwContact', new THREE.BufferAttribute(new Uint8Array(s * s), 1, true).setUsage(THREE.DynamicDrawUsage));
+        // Interpolating this mask draws a narrow illuminated or painted rim
+        // inside the walkable edge, without displacing any collidable point.
+        if (isVenue(theme)) {
+            const rim = new Uint8Array(s * s);
+            const h = data.heights;
+            for (let z = 1; z < s - 1; z++) {
+                for (let x = 1; x < s - 1; x++) {
+                    const i = z * s + x;
+                    const low = Math.min(h[i - 1], h[i + 1], h[i - s], h[i + s]);
+                    if (h[i] - low > 1) rim[i] = 255;
+                }
+            }
+            geometry.setAttribute('bwRim', new THREE.BufferAttribute(rim, 1, true));
+        }
         this.propShade = new Uint8Array(s * s);
         this.footprints = new Map();
         geometry.setIndex(new THREE.BufferAttribute(indices, 1));

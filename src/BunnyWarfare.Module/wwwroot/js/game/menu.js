@@ -11,11 +11,13 @@ import { mapCanvasByName } from './maps.js';
 import { portrait, updatePortrait, levelBadge, sizeBadge } from './avatars.js';
 import { BunnyPreview, lookOf } from './portrait.js';
 import { shotElement } from './thumbs.js';
+import { isVenue } from './world/surfaces.js';
 
 const TOKEN_IN_LINK = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
 
 /** How often supply crates fall (Match.CrateRate 0..3). */
 const CRATE_RATES = ['Aus', 'Selten', 'Normal', 'Oft'];
+
 /** Shows the message of an ApiError at its field (when it has one of these inputs) or as a toast. */
 function showError(error, inputs = {}) {
     const message = error instanceof ApiError || error?.message ? error.message : 'Das hat nicht geklappt.';
@@ -370,11 +372,11 @@ export class Menu {
         }
     }
 
-    // ------------------------------------------------------------ island tour
+    // ------------------------------------------------------------ world tour
 
     async tourRoute() {
         const [list, settings] = await Promise.all([worlds(), api.get('/settings')]);
-        if (!list.length) throw new Error('Auf diesem Server gibt es noch keine Inseln.');
+        if (!list.length) throw new Error('Auf diesem Server gibt es noch keine Karten.');
         return itinerary(list, settings.maxTeamsPerMatch);
     }
 
@@ -446,7 +448,7 @@ export class Menu {
             path.append(b);
         });
         const panel = el('section', 'panel menu-panel wide tour', [
-            this.head('Inseltour', { extra: [count] }),
+            this.head('Welttour', { extra: [count] }),
             el('div', 'tour-body', [
                 el('div', 'tour-list', [
                     el('h3', 'h3', complete ? (total === totalStars ? 'Alle Sterne gesammelt!' : 'Tour geschafft!') : 'Deine Route'),
@@ -455,19 +457,21 @@ export class Menu {
                 detail,
             ]),
             el('div', 'panel-foot', [
-                el('span', 'sub', complete ? 'Wiederhole eine Etappe für mehr Sterne.' : 'Jeder Sieg öffnet die nächste Insel. Für Sterne zählen die Züge aller Teams.'),
+                el('span', 'sub', complete ? 'Wiederhole eine Etappe für mehr Sterne.' : 'Jeder Sieg öffnet die nächste Karte. Für Sterne zählen die Züge aller Teams.'),
                 el('span', 'spacer'), launch,
             ]),
         ]);
         select(current);
         this.openPanel('tour', panel);
-        if (path.scrollWidth > path.clientWidth) path.scrollLeft = path.children[current].offsetLeft - 30;
+        const active = path.children[current];
+        if (path.scrollWidth > path.clientWidth) path.scrollLeft = active.offsetLeft - 30;
+        if (path.scrollHeight > path.clientHeight) path.scrollTop = active.offsetTop - path.clientHeight / 2;
     }
 
     /** The real island on demand. Leave the setup panel mounted so every choice survives the preview. */
     islandView(w) {
         const shot = shotElement(w.id, 'shot big');
-        const preview = button('3D', { className: 'preview-action', iconName: 'eye', title: 'Insel in 3D ansehen' });
+        const preview = button('3D', { className: 'preview-action', iconName: 'eye', title: 'Karte in 3D ansehen' });
         preview.onclick = async () => {
             await busy(preview, () => this.app.showcase.show(w.id));
             if (!preview.isConnected) return;
@@ -519,12 +523,13 @@ export class Menu {
             return el('div', 'feature', [
                 el('div', 'shot big dice', icon('refresh')),
                 el('div', 'feature-text', [
-                    el('h3', 'feature-name', 'Zufallsinsel'),
-                    el('p', null, 'Die Insel wird beim Start ausgelost.'),
+                    el('h3', 'feature-name', 'Zufallskarte'),
+                    el('p', null, 'Die Karte wird beim Start ausgelost.'),
                 ]),
             ]);
         }
-        const hints = [w.gravity < 6 ? 'Niedrige Schwerkraft' : null,
+        const hints = [isVenue(w.theme) ? themeName(w.theme) : null,
+            w.gravity < 6 ? 'Niedrige Schwerkraft' : null,
             w.maxWind >= 4 ? 'Starker Wind' : w.maxWind <= 1.5 ? 'Kaum Wind' : null,
             w.theme === 'Volcano' ? 'Lava' : null].filter(Boolean);
         return el('div', 'feature', [
@@ -538,22 +543,69 @@ export class Menu {
     }
 
     worldCard(w, onPick) {
+        const detail = isVenue(w?.theme)
+            ? el('small', 'wshot-detail', `${themeName(w.theme)} · ${Math.round(w.width)} m`) : null;
         const card = el('button', 'wshot', [
             w ? shotElement(w.id, 'shot') : el('div', 'shot dice', icon('refresh')),
-            el('span', 'wshot-name', [el('b', null, w?.name ?? 'Zufall'), w ? sizeBadge(w.width) : null]),
+            el('span', 'wshot-name', [el('b', null, w?.name ?? 'Zufall'), w ? sizeBadge(w.width) : null, detail]),
         ]);
         card.type = 'button';
         card.dataset.id = w ? String(w.id) : '';
-        card.title = w ? `${w.name} · ${w.themeName ?? themeName(w.theme)} · ${Math.round(w.width)} m` : 'Eine zufällige Insel';
+        card.title = w ? `${w.name} · ${w.themeName ?? themeName(w.theme)} · ${Math.round(w.width)} m` : 'Eine zufällige Karte';
         card.onclick = () => onPick(w);
         return card;
+    }
+
+    /** Quick play and private/public rooms share one picker. Random selection on
+     * the server covers all maps, so only offer it in the unfiltered list. */
+    mapPicker(list, choice, initial, quick = false) {
+        const feature = el('div', quick ? 'feature-box' : 'feature-box small');
+        feature.setAttribute('aria-live', 'polite');
+        const grid = el('div', 'wshots');
+        const pick = w => {
+            choice.worldId = w?.id ?? null;
+            for (const card of grid.children) {
+                const on = card.dataset.id === String(choice.worldId ?? '');
+                card.classList.toggle('is-on', on);
+                card.setAttribute('aria-pressed', String(on));
+            }
+            feature.replaceChildren(this.featureOf(w));
+        };
+        const arenas = list.filter(w => isVenue(w.theme));
+        const islands = list.filter(w => !isVenue(w.theme));
+        const ordered = [initial, ...arenas.filter(w => w !== initial)];
+        if (quick) ordered.push(null);
+        ordered.push(...islands.filter(w => w !== initial));
+        for (const w of ordered) grid.append(this.worldCard(w, pick));
+        pick(initial);
+        const heading = el('div', 'map-heading', [el('h3', 'tile-head', [icon('globe-map'), 'Karte wählen'])]);
+        if (islands.length && arenas.length) {
+            const filters = segmented([
+                { label: 'Alle', value: 'all' },
+                { label: 'Arenen', value: 'arenas' },
+                { label: 'Inseln', value: 'islands' },
+            ], 'all', group => {
+                grid.dataset.group = group;
+                ordered.forEach((w, i) => {
+                    grid.children[i].hidden = group !== 'all' && (!w || isVenue(w.theme) !== (group === 'arenas'));
+                });
+                const selected = grid.querySelector('.is-on');
+                if (selected.hidden) pick(group === 'arenas' ? arenas[0] : islands[0]);
+                const active = grid.querySelector('.is-on');
+                grid.scrollLeft = active.offsetLeft - 5;
+                grid.scrollTop = active.offsetTop - 5;
+            });
+            filters.element.setAttribute('aria-label', 'Kartentyp');
+            heading.append(filters.element);
+        }
+        return { feature, picker: el('div', 'map-picker', [heading, grid]) };
     }
 
     async showQuick() {
         let list, settings;
         try {
             [list, settings] = await Promise.all([worlds(), api.get('/settings')]);
-            if (!list.length) throw new Error('Auf diesem Server gibt es noch keine Inseln.');
+            if (!list.length) throw new Error('Auf diesem Server gibt es noch keine Karten.');
         } catch (error) {
             showError(error);
             return;
@@ -561,18 +613,7 @@ export class Menu {
         const initial = list.find(w => w.name === 'Möhrenwiese') ?? list[0];
         const maxBots = Math.min(3, settings.maxTeamsPerMatch - 1);
         const choice = { bots: 1, level: 'Normal', worldId: initial.id, crateRate: 2 };
-        const feature = el('div', 'feature-box');
-        const grid = el('div', 'wshots');
-        const pick = w => {
-            choice.worldId = w?.id ?? null;
-            for (const c of grid.children) {
-                const on = c.dataset.id === String(choice.worldId ?? '');
-                c.classList.toggle('is-on', on);
-                c.setAttribute('aria-pressed', String(on));
-            }
-            feature.replaceChildren(this.featureOf(w));
-        };
-        for (const w of [initial, null, ...list.filter(w => w !== initial)]) grid.append(this.worldCard(w, pick));
+        const { feature, picker } = this.mapPicker(list, choice, initial, true);
         const setting = (title, name, key, values) => el('div', 'opt', [
             el('h3', 'tile-head', [icon(name), title]),
             segmented(values, choice[key], v => choice[key] = v).element,
@@ -588,7 +629,6 @@ export class Menu {
                 showError(error);
             }
         });
-        pick(initial);
         const panel = el('section', 'panel menu-panel wide quick', [
             this.head('Schnellspiel', { extra: [el('span', 'lead-inline', 'Gegen Bots · 3 Hasen pro Team')] }),
             el('div', 'quick-grid', [
@@ -598,7 +638,7 @@ export class Menu {
                     setting('Stärke', 'sliders', 'level', Object.entries(LEVEL_NAMES).map(([value, label]) => ({ value, label }))),
                     setting('Kisten', 'box', 'crateRate', CRATE_RATES.map((label, value) => ({ value, label }))),
                 ]),
-                el('div', 'quick-side', [el('h3', 'h3', [icon('globe-map'), 'Insel wählen']), grid]),
+                picker,
             ]),
             el('div', 'panel-foot', [el('span', 'sub', 'Schnapp dir die Kisten für Extras, Munition und Leben.'), el('span', 'spacer'), start]),
         ]);
@@ -631,7 +671,7 @@ export class Menu {
 
         const search = el('input', 'field');
         search.type = 'search';
-        search.placeholder = 'Spiel, Gastgeber oder Insel';
+        search.placeholder = 'Spiel, Gastgeber oder Karte';
         search.setAttribute('aria-label', 'Spiele durchsuchen');
         let timer = 0;
         search.addEventListener('input', () => {
@@ -741,7 +781,7 @@ export class Menu {
             return;
         }
         if (list.length === 0) {
-            toast('Es gibt noch keine Insel – die Administration muss eine anlegen.');
+            toast('Die Administration muss zuerst eine Karte anlegen.');
             return;
         }
         const p = session.player;
@@ -755,20 +795,8 @@ export class Menu {
             isPublic: session.mode === 'online',
             crateRate: 2,
         };
-        const feature = el('div', 'feature-box small');
-        const grid = el('div', 'wshots');
-        const cards = [];
-        const select = w => {
-            choice.worldId = w.id;
-            for (const c of cards) c.classList.toggle('is-on', c.dataset.id === String(w.id));
-            feature.replaceChildren(this.featureOf(w));
-
-        };
-        for (const w of list) {
-            const c = this.worldCard(w, select);
-            cards.push(c);
-            grid.append(c);
-        }
+        const initial = list.find(w => w.name === this.app.showcase.worldName) ?? list[0];
+        const { feature, picker } = this.mapPicker(list, choice, initial);
 
         const name = field('Name', { value: choice.name, maxLength: 60 });
         const inputs = { name };
@@ -792,7 +820,7 @@ export class Menu {
         const panel = el('section', 'panel menu-panel wide create', [
             this.head('Eigene Partie'),
             el('div', 'create-grid', [
-                el('div', 'create-left', [feature, el('div', 'tile', [el('h3', 'tile-head', [icon('globe-map'), document.createTextNode('Insel wählen')]), grid])]),
+                el('div', 'create-left', [feature, picker]),
                 el('div', 'create-right', [
                     el('div', 'tile', [name.row, session.mode === 'online' ? el('label', 'switch', [pub, el('span', null, 'Öffentlich im Mehrspieler-Menü')]) : null]),
                     el('div', 'tile', [
@@ -811,7 +839,6 @@ export class Menu {
             el('div', 'panel-foot', [el('span', 'sub', session.mode === 'online' ? 'Mit dem Link aus der Lobby kannst du Freunde einladen.' : 'In der Lobby kannst du Bots hinzufügen.'), el('span', 'spacer'), open]),
         ]);
         this.openPanel('create', panel);
-        select(list.find(w => w.name === this.app.showcase.worldName) ?? list[0]);
     }
 
     // ------------------------------------------------------------ leaderboard
@@ -1198,7 +1225,7 @@ export class Menu {
         };
         k('[W]', '[A]', '[S]', '[D]', ' oder der Stick links bewegen deinen Hasen, solange er Ausdauer hat.');
         k('Zieh das Bild, um dich zu drehen. Mit ', '[↑]', '[↓]', ' oder den Pfeilen am Winkel änderst du die Flugbahn.');
-        k('Die Punkte zeigen den Flug bei der angezeigten Kraft. Das Fadenkreuz markiert den Einschlag. Rot steht für einen Treffer, Blau für Wasser.');
+        k('Die Punkte zeigen den Flug bei der angezeigten Kraft. Das Fadenkreuz markiert den Einschlag. Rot steht für einen Treffer. Bei Blau geht der Schuss ins Leere.');
         k('Halte ', '[Leertaste]', ' oder die Feuertaste und lass an der weißen Marke los. Bei voller Kraft geht der Schuss automatisch los.');
         k('[1]', '–', '[9]', ' oder die Symbole unten wechseln die Waffe. Für Möhrenregen und Hasenloch tippst du auf die Karte und bestätigst das Ziel.');
         k('[Rechte Maustaste]', ' ziehen oder ', '[Shift]', ' halten zum feinen Zielen. Mit dem Mausrad zoomst du.');
@@ -1216,14 +1243,14 @@ export class Menu {
         const cards = el('div', 'guide', weapons.map(([kind, name, text, iconName]) => el('div', 'card', [el('h4', null, [weaponIcon(kind, iconName ?? ''), document.createTextNode(name)]), el('p', null, text)])));
         const rules = el('div', 'card', [
             el('h4', null, [icon('info'), document.createTextNode('So läuft eine Runde')]),
-            el('p', null, 'Das letzte Team mit Hasen gewinnt. Die Teams wechseln sich ab. Nach deinem Schuss hast du drei Sekunden, um in Deckung zu hoppeln. Wer ins Wasser fällt, ist raus.'),
+            el('p', null, 'Das letzte Team mit Hasen gewinnt. Nach jedem Schuss hast du drei Sekunden für den Rückzug. Wer ins Wasser, in die Schmelze oder in den Abgrund fällt, scheidet aus. In der Stadt ist die Straße tabu.'),
         ]);
         const panel = el('section', 'panel menu-panel wide', [
             this.head('Anleitung'),
             el('div', 'grid2', [el('div', 'stack', [rules,
                 el('div', 'card', [
-                    el('h4', null, [icon('compass'), 'Inseltour']),
-                    el('p', null, 'Starte auf dem Möhrchen-Atoll und gewinne, um die nächste Insel zu öffnen. Ein Sieg bringt einen Stern. Für den zweiten und dritten zählt, wie schnell du gewinnst. Auch gegnerische Züge zählen.'),
+                    el('h4', null, [icon('compass'), 'Welttour']),
+                    el('p', null, 'Vom Möhrchen-Atoll bis ins Stahlwerk warten zehn Etappen. Ein Sieg bringt einen Stern und öffnet die nächste Karte. Für den zweiten und dritten Stern zählt die Anzahl der Züge aller Teams.'),
                 ]),
                 el('h3', 'h3', [icon('gamepad'), document.createTextNode('Steuerung')]), el('div', 'card', keys)]),
                 el('div', 'stack', [el('h3', 'h3', [icon('carrot'), document.createTextNode('Waffen')]), cards])]),
@@ -1243,7 +1270,7 @@ export class Menu {
         }
         const panel = el('section', 'panel menu-panel narrow about', [
             this.head('Über das Spiel'),
-            el('div', 'row', [mark, el('div', null, [el('h3', 'h3', 'BunnyWarfare'), el('p', 'muted', 'Karotten werfen, Rüben rollen lassen und die letzte trockene Insel für dein Team erobern.')])]),
+            el('div', 'row', [mark, el('div', null, [el('h3', 'h3', 'BunnyWarfare'), el('p', 'muted', 'Karotten werfen, Rüben rollen lassen und mit deinem Team die Dächer der Stadt erobern.')])]),
             dl,
         ]);
         this.openPanel('about', panel);

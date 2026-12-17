@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { GLSL_NOISE, merge, paint, seeded } from './util.js';
 
 export const SKIES = {
+    City: { top: '#211d64', horizon: '#f196b3', bottom: '#61549e', sun: '#ffefbf', glow: '#ff935c', fog: '#9e83cc', clouds: true, cloud: ['#614593', '#c471a6', '#ffb7b1'], cloudCount: 6 },
+    Foundry: { top: '#162039', horizon: '#c17762', bottom: '#814234', sun: '#fff2bf', glow: '#fc8442', fog: '#936a6c', clouds: true, cloud: ['#3b3046', '#775064', '#ca8061'], cloudCount: 10 },
+    Canyon: { top: '#1592d8', horizon: '#ffd7a0', bottom: '#d2835a', sun: '#fffce1', glow: '#ffda87', fog: '#ffc28c', clouds: true, cloud: ['#ffbd91', '#fff1c8', '#fffde6'], cloudCount: 6 },
     Meadow: { top: '#2184ee', horizon: '#afebff', bottom: '#afebff', sun: '#fff1c9', glow: '#ffe3a0', fog: '#afebff', clouds: true },
     Snow: { top: '#4f80c4', horizon: '#cde4fa', bottom: '#cde4fa', sun: '#ffffff', glow: '#e9f2ff', fog: '#cde4fa', clouds: true },
     Desert: { top: '#3f94d8', horizon: '#ffdfa8', bottom: '#ffdfa8', sun: '#fff0c0', glow: '#ffc773', fog: '#ffdfa8', clouds: true, cloud: ['#ffdaaf', '#fff2dd', '#fffff6'] },

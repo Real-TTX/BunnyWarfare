@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { itinerary, tourProgress, finishStage, totalStars } from '../src/BunnyWarfare.Module/wwwroot/js/game/tour.js';
 
-const worlds = ['Meadow', 'Desert', 'Autumn', 'Snow', 'Moon', 'Jungle', 'Volcano']
+const worlds = ['Meadow', 'Desert', 'Autumn', 'Snow', 'Moon', 'Jungle', 'Volcano', 'City', 'Canyon', 'Foundry']
     .map((theme, i) => ({ id: i + 10, name: 'Karte ' + i, theme }));
 const route = itinerary(worlds, 6);
 const store = new Map();
@@ -11,8 +11,9 @@ Object.defineProperty(globalThis, 'localStorage', {
     value: { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) },
 });
 
-test('Seven private stages, each with a matching biome and a legal lobby', () => {
-    assert.equal(route.length, 7);
+test('Ten private stages, each with a matching biome and a legal lobby', () => {
+    assert.equal(route.length, 10);
+    assert.equal(totalStars, 30);
     for (const [i, entry] of route.entries()) {
         const { rules } = entry.tour;
         assert.equal(entry.worldId, worlds[i].id);
@@ -24,6 +25,16 @@ test('Seven private stages, each with a matching biome and a legal lobby', () =>
         assert.ok(rules.bunnyHealth >= 25 && rules.bunnyHealth <= 300);
         assert.ok(rules.crateRate >= 0 && rules.crateRate <= 3);
     }
+});
+
+test('Existing seven-stage records carry their stars into the first new arena', () => {
+    store.set('veteran', JSON.stringify([1, 2, 3, 3, 2, 1, 3]));
+    const progress = tourProgress('veteran');
+    assert.deepEqual(progress.stars, [1, 2, 3, 3, 2, 1, 3, 0, 0, 0]);
+    assert.equal(progress.current, 7);
+    assert.equal(route[progress.current].tour.world.theme, 'City');
+    assert.equal(finishStage('veteran', route[7].tour, true, 1).next, true);
+    assert.equal(tourProgress('veteran').current, 8);
 });
 
 test('Servers with fewer teams, renamed worlds or missing biomes support the full tour', () => {

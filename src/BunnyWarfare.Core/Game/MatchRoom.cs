@@ -263,7 +263,7 @@ public sealed class MatchRoom
 
     // ---------------------------------------------------------------- start
 
-    /// <summary>Builds the island, places the bunnies and starts the first turn.</summary>
+    /// <summary>Builds the battlefield, places the bunnies and starts the first turn.</summary>
     public List<Outgoing> StartGame(IReadOnlyList<Weapon> weapons, DateTime now)
     {
         var random = new Random(unchecked((int)(MatchId * 7919) ^ World.Seed ^ now.Millisecond));
@@ -331,6 +331,13 @@ public sealed class MatchRoom
             var z = 2 + random.NextDouble() * (terrain.Width - 4);
             var y = terrain.HeightAt(x, z);
             if (y < terrain.WaterLevel + 0.4 || terrain.SlopeAt(x, z) > 0.9)
+            {
+                continue;
+            }
+
+            // A flat sample can still be on the very edge of a roof or above a
+            // furnace channel. Leave space for the bunny's first step on all sides.
+            if (game.Theme is WorldTheme.City or WorldTheme.Foundry or WorldTheme.Canyon && !terrain.HasFooting(x, y, z))
             {
                 continue;
             }

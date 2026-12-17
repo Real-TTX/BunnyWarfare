@@ -9,6 +9,9 @@
   var ctx = canvas.getContext('2d');
   var timer = 0;
   var palettes = {
+    City: { low: [89, 84, 138], mid: [62, 70, 127], high: [71, 186, 218], peak: [240, 180, 236], gap: [30, 30, 65] },
+    Foundry: { low: [255, 204, 74], mid: [59, 78, 89], high: [121, 145, 153], peak: [206, 214, 224], gap: [234, 73, 16] },
+    Canyon: { low: [135, 58, 38], mid: [185, 87, 52], high: [221, 130, 59], peak: [255, 206, 131], gap: [79, 45, 50] },
     Meadow: { low: [214, 196, 140], mid: [98, 160, 70], high: [60, 110, 50], peak: [120, 112, 100] },
     Snow: { low: [170, 180, 190], mid: [225, 232, 240], high: [245, 248, 252], peak: [255, 255, 255] },
     Desert: { low: [222, 196, 140], mid: [230, 186, 120], high: [196, 140, 80], peak: [160, 110, 70] },
@@ -30,14 +33,15 @@
     var heights = new Float32Array(bytes.buffer);
     var size = data.size;
     var image = ctx.createImageData(size, size);
-    var theme = palettes[value('Theme')] || palettes.Meadow;
+    var name = data.theme || value('Theme');
+    var theme = palettes[name] || palettes.Meadow;
     var top = Math.max(1, data.hillHeight);
     var land = 0;
     for (var i = 0; i < heights.length; i++) {
       var h = heights[i] - data.waterLevel;
       var c;
       if (h < 0) {
-        c = value('Theme') === 'Moon' ? [12, 12, 24] : value('Theme') === 'Volcano' ? mix([255, 120, 30], [150, 40, 10], Math.min(1, -h / 3)) : mix([40, 110, 170], [10, 40, 90], Math.min(1, -h / 3));
+        c = theme.gap || (name === 'Moon' ? [12, 12, 24] : name === 'Volcano' ? mix([255, 120, 30], [150, 40, 10], Math.min(1, -h / 3)) : mix([40, 110, 170], [10, 40, 90], Math.min(1, -h / 3)));
       } else {
         land++;
         var t = Math.min(1, h / top);
@@ -52,7 +56,7 @@
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
     if (info) {
-      info.textContent = 'Insel ' + data.width.toFixed(1).replace('.', ',') + ' × ' + data.width.toFixed(1).replace('.', ',') + ' m, ' + Math.round(100 * land / heights.length) + ' % Land.';
+      info.textContent = 'Karte ' + data.width.toFixed(1).replace('.', ',') + ' × ' + data.width.toFixed(1).replace('.', ',') + ' m, ' + Math.round(100 * land / heights.length) + ' % Spielfläche.';
     }
   }
 

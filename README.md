@@ -9,9 +9,10 @@ BunnyWarfare ist ein Spiel von **[MatGame](https://github.com/Real-TTX/MatGame)*
 die Anmeldung der Apps, das Portal und die Administration; BunnyWarfare steckt als Plugin darin.
 
 - **Klassik 2D** – In der Seitenansicht springen die Hasen über Schluchten und graben Krater und Tunnel in den Boden. Auf sechs Karten treten bis zu vier Teams an. Spiele am selben Gerät oder online, mit Freunden oder gegen Bots.
-- **Inseltour** – Sieben Etappen führen vom Möhrchen-Atoll bis zum Lavaduell. Jeder Sieg öffnet die nächste Insel. Wer schneller gewinnt, holt bis zu drei Sterne pro Etappe. Die Bestleistung bleibt pro Spieler und Server auf diesem Gerät.
-- **Schnellspiel** – Such dir eine Insel aus, dreh sie in der 3D-Vorschau und wähle Gegner und Kistenhäufigkeit. Gegen reine Bot-Teams hast du den ersten Zug.
-- **Steuerung** – Spiele mit Maus und Tastatur oder per Touch. Die Flugbahn hilft beim Zielen, die Kartenansicht zeigt die ganze Insel. Musik, Effekte, Auflösung und reduzierte Bewegung lassen sich im Hauptmenü einstellen.
+- **3D-Arenen** – Im Neonviertel wechselst du über Stege von Dach zu Dach. Im Stahlwerk führen acht Rampen zum Ofenring. In der Rotsteinschlucht gibt es zwei Brücken und Terrassen als Deckung. Wähle im Schnellspiel oder unter „Eigene Partie“ den Filter „Arenen“.
+- **Welttour** – Zehn Etappen führen vom Möhrchen-Atoll bis zum Finale im Stahlwerk. Jeder Sieg öffnet die nächste Karte. Wer schneller gewinnt, holt bis zu drei Sterne pro Etappe. Die Bestleistung bleibt pro Spieler und Server auf diesem Gerät.
+- **Schnellspiel** – Such dir eine Karte aus, dreh sie in der 3D-Vorschau und wähle Gegner und Kistenhäufigkeit. Gegen reine Bot-Teams hast du den ersten Zug.
+- **Steuerung** – Spiele mit Maus und Tastatur oder per Touch. Die Flugbahn hilft beim Zielen, die Kartenansicht zeigt das ganze Spielfeld. Musik, Effekte, Auflösung und reduzierte Bewegung lassen sich im Hauptmenü einstellen.
 - **Outfits** – Dreh deinen Hasen im Kleiderschrank und probiere auch gesperrte Teile an. Am jeweiligen Teil siehst du, wie du es freischaltest.
 - **Online und offline:** Im Browser auf [dem öffentlichen MatGame-Server](https://games.matcloud.info/bunnywarfare/) spielen. In der App ist derselbe Server voreingestellt. Du kannst einen eigenen eintragen oder offline gegen Bots spielen, mit eigenem Fortschritt auf dem Gerät.
 - **Welten mit Details:** natürliche Küsten mit Stränden und Klippen, animiertes Wasser mit Schaum, Gras im Wind, Bäume, Häuser, Höhlen, ein Dschungeltempel, Tiere, Wolken – kein sichtbarer Kartenrand; Deko wird von Explosionen zerstört.
@@ -102,7 +103,7 @@ dafür braucht es das Secret `MATGAME_DISPATCH_TOKEN`). Dort steht auch der vore
 ## Aufbau
 
 ```
-src/BunnyWarfare.Core     die Spielregeln ohne Server: Insel, Physik, Bots, Kisten, das Spiel im Speicher, Kleiderschrank, die mitgelieferten Welten und Waffen
+src/BunnyWarfare.Core     die Spielregeln ohne Server: Gelände, Physik, Bots, Kisten, das Spiel im Speicher, Kleiderschrank, die mitgelieferten Welten und Waffen
 src/BunnyWarfare.Module   das Plugin für MatGame: API, Hub, Datenbank, Administration und die Spieler-App (wwwroot, unter /bunnywarfare/)
 src/BunnyWarfare.Local    das Spiel offline in der App: dieselben Aufrufe, dasselbe Regelwerk, Profil als Datei auf dem Gerät
 src/BunnyWarfare.App      die Windows-App (MatGame-Hülle mit Spieler-App und Offline-Spiel)
@@ -112,7 +113,7 @@ docs/PROTOCOL.md          das Protokoll zwischen Spieler-App und Server (online 
 
 ## Grafik und Logo
 
-[Titelbild und Schriftzug](docs/ARTWORK.md) liegen als WebP im Spiel. Die Inselbilder unter `img/islands` stammen aus der 3D-Vorschau. Für eigene Karten rendert das Spiel die Bilder direkt auf dem Gerät.
+[Titelbild und Schriftzug](docs/ARTWORK.md) liegen als WebP im Spiel. Die Kartenbilder unter `img/islands` stammen aus der 3D-Vorschau. Für eigene Karten rendert das Spiel die Bilder direkt auf dem Gerät.
 
 `node scripts/logo.js` schreibt das Logo in allen Detailstufen (Favicon, Mark, Maskable, Mono, Wortmarke hell/dunkel, Hero) nach `docs/logo` und `wwwroot/img/logo`;
 `./scripts/icons.ps1` zeichnet daraus die PNG-Icons (Edge headless).
