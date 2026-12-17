@@ -307,3 +307,30 @@
     .side-turn { gap: 5px; }
     .side-clock { width: 34px; height: 34px; font-size: 17px; }
 }
+
+.side-network .sr-chat {
+    position: absolute; z-index: 3; right: var(--edge); top: calc(60px + var(--edge));
+    width: min(390px, 94vw); height: min(350px, 59dvh); touch-action: auto;
+}
+.side-network .sr-chat[hidden] { display: none; }
+.side-network .sr-chat .sr-log { min-height: 0; touch-action: pan-y; }
+.side-network .sr-chat h3 button { margin-left: auto; width: 30px; height: 30px; }
+.side-network .sr-chat h3 button .ico { color: var(--ink); }
+.side-tool.unread { position: relative; }
+.side-tool.unread::after {
+    content: ''; position: absolute; right: -3px; top: -3px; width: 12px; height: 12px;
+    background: #ff6a25; border: 2px solid white; border-radius: 50%;
+}
+.side-health.away b::before { content: '○ '; color: #ffcb71; }
+.side-network .side-tips span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 62vw; }
+@media (max-width: 920px) {
+    .side-network .side-tools .sound-btn { display: none; }
+}
+@media (max-width: 635px) {
+    .classic-setup .panel-head { flex-wrap: wrap; gap: 8px; }
+    .classic-setup .panel-head .btn { flex: 1 1 100%; }
+    .side-network .side-tools button:nth-last-child(2) { display: none; }
+}
+@media (max-width: 370px) {
+    .side-network .side-tool { width: 30px; }
+}

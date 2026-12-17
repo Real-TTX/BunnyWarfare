@@ -67,6 +67,14 @@ export const api = {
     /** The transport of the match (hub methods and messages). */
     transport: () => net.transport,
 
+    sideTransport: () => new OnlineTransport({
+        signalR: window.signalR,
+        session: net.session,
+        base: net.transport.base,
+        hubPath: '/hub/side',
+        configure: builder => builder.withAutomaticReconnect([0, 1000, 2000, 5000, 10000, 10000, 10000]),
+    }),
+
     /** In an app shell (servers can be chosen, offline play possible). */
     get isApp() {
         return host.isApp;

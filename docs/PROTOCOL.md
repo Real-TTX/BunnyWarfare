@@ -123,3 +123,13 @@ to `index.html`) and runs `BunnyWarfare.Local` (`MatGame.Local.ILocalGame`, crea
 `local.request` = the API above, `local.invoke` = the hub methods, the bridge event `local` = the hub messages. The player is the local guest (id 1) with a profile of its own
 (`profile.json` in the app's data folder: name, team, look, numbers, XP, the last 30 matches); level and unlocks follow the same rules as online but are never sent to a master.
 The worlds and weapons are the seeded ones (`SeedContent`); a clock like the server's GameTicker runs the turns and the bots. Open matches and the invitation link do not exist offline.
+
+## Klassik 2D (SignalR, `/bunnywarfare/hub/side`)
+
+The 2D hub uses the same authentication and a separate connection. Rooms and series scores are kept in memory on a single server until the room closes or the process restarts. No ranking or XP changes are written.
+
+- `ListRooms()` lists public lobbies and running games. `Create(map, count, size, seconds, isPublic)` returns a joined lobby. Invite via `/bunnywarfare/?classic=<guid>`.
+- `Join(token)` and `Sync()` return a room including a full frame if play has started. Full or running rooms admit observers. A disconnected player has 60 seconds to reconnect using the same account. Explicit `Leave()` releases the seat immediately.
+- Host actions are `AddBot()`, `RemoveTeam(index)`, `Start()` and `Rematch()`. A player can `Surrender()` and remain for a rematch. Everyone in the room receives `Room`, `Chat` and `Closed` notifications. `Chat(text)` accepts up to 240 characters.
+- Only the active team may send `Input(turn, action, a, b, weapon)`. Actions are axes, jump, aim, adjust, select, charge, release, cancel, skip and clear. The server runs the rules at 120 Hz and pushes `Frame` snapshots at 20 Hz. Match token, round and sequence identify the state. Apply only terrain cuts not already seen. Request `Sync()` when `fromCut` exceeds the local edit count.
+- See `Core/Game/Side/SideSnapshot.cs` and `Module/Game/Side/SideRoom.cs` for serialized records.

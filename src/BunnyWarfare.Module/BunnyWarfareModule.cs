@@ -50,12 +50,16 @@ public sealed class BunnyWarfareModule : IGameModule
         services.AddDbContext<AppDbContext>(o => AppDatabase.Configure(o, environment.ConnectionString));
         services.AddSingleton<RoomRegistry>();
         services.AddHostedService<GameTicker>();
+        services.AddSingleton<SideRooms>();
+        services.AddHostedService<SideTicker>();
     }
 
     public void MapGame(IEndpointRouteBuilder game, GameEnvironment environment)
     {
         game.MapApi(Info);
         game.MapHub<GameHub>("/hub", o => o.ApplicationMaxBufferSize = 64 * 1024).RequireCors(MatGameProtocol.AppCorsPolicy);
+        // MatGame routes WebSocket device tokens only under /{game}/hub/...
+        game.MapHub<SideHub>("/hub/side", o => o.ApplicationMaxBufferSize = 64 * 1024).RequireCors(MatGameProtocol.AppCorsPolicy);
         PlayerApp.Map(game, environment.BasePath);
     }
 
@@ -104,8 +108,9 @@ public sealed class BunnyWarfareModule : IGameModule
     {
         var registry = services.GetRequiredService<RoomRegistry>();
         var rooms = registry.Rooms;
-        var players = rooms.SelectMany(r => r.Connections.Values).Distinct().Count();
-        var running = rooms.Count(r => r.Status == MatchStatus.Running);
+        var side = services.GetRequiredService<SideRooms>().Stats();
+        var players = rooms.SelectMany(r => r.Connections.Values).Concat(side.Players).Distinct().Count();
+        var running = rooms.Count(r => r.Status == MatchStatus.Running) + side.Running;
         return Task.FromResult(new GameStats(players, running));
     }
 

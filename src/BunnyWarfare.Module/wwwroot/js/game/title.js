@@ -60,6 +60,7 @@ export function startScreen(menu, layer, player = null) {
     const localOnly = !menu.app.stage;
     if (localOnly) {
         nav.append(action('Klassik 2D', 'gamepad', classic, true));
+        if (online) nav.append(action('Online spielen', 'globe', () => menu.showSideOnline()));
         announce.hidden = false;
         announce.append(icon('info'), el('span', null, 'Klassik 2D ist spielbereit. Für 3D benötigst du WebGL 2.'));
     } else if (session.mode === 'unreachable') {
@@ -75,7 +76,7 @@ export function startScreen(menu, layer, player = null) {
         const stars = el('small', 'tour-count', [icon('star'), `${progress.total}/${totalStars}`]);
         nav.append(
             action('Schnellspiel', 'play', () => menu.showQuick(), true),
-            action('Klassik 2D', 'gamepad', classic, false, el('small', 'tour-count classic-tag', 'Lokal')),
+            action('Klassik 2D', 'gamepad', classic, false, el('small', 'tour-count classic-tag', online ? 'Online' : 'Lokal')),
             action('Inseltour', 'compass', () => menu.showTour(), false, stars),
             action('Mehrspieler', 'users', () => menu.showOnline()),
             action('Eigene Partie', 'sliders', () => menu.showCreate()),
@@ -93,8 +94,8 @@ export function startScreen(menu, layer, player = null) {
     if (!player && !localOnly) links.append(shortcut('Klassik 2D', 'gamepad', classic));
     if (!localOnly) links.append(shortcut('Anleitung', 'book', () => menu.showGuide()));
 
-    const status = el(api.isApp && !localOnly ? 'button' : 'span', `session-label is-${localOnly ? 'offline' : session.mode}`,
-        localOnly ? 'Lokal' : online ? session.serverName ?? 'Online' : 'Offline');
+    const status = el(api.isApp && !localOnly ? 'button' : 'span', `session-label is-${session.mode}`,
+        online ? session.serverName ?? 'Online' : 'Offline');
     status.title = api.isApp ? 'Server wechseln' : session.server ?? '';
     if (api.isApp && !localOnly) {
         status.type = 'button';
@@ -110,7 +111,7 @@ export function startScreen(menu, layer, player = null) {
     }
     if (player && online) footer.append(shortcut('Abmelden', 'logout', () => menu.app.signOut()));
 
-    const header = el('div', 'title-bar', [player ? account(menu, player) : null, tools(menu)]);
+    const header = el('div', 'title-bar', [player && !localOnly ? account(menu, player) : null, tools(menu)]);
     const column = el('div', 'title-column', [logo(), nav, links]);
     layer.classList.add('title-screen');
     layer.replaceChildren(header, column, announce, footer);

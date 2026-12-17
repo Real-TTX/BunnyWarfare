@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { OnlineGame } from '../src/BunnyWarfare.Module/wwwroot/js/game/side/remote.js';
 import { SideGame } from '../src/BunnyWarfare.Module/wwwroot/js/game/side/game.js';
 import { makeLand, MAPS } from '../src/BunnyWarfare.Module/wwwroot/js/game/side/land.js';
 
@@ -157,4 +158,53 @@ test('Bot matches finish on every island and team totals agree with individual H
             assert.equal(hp, g.bunnies.filter(b => b.team === team).reduce((sum, b) => sum + b.hp, 0));
         }
     }
+});
+
+function remote(playerId = 41) {
+    const local = duel();
+    const commands = [];
+    const online = { player: { id: playerId }, ready: true, input: (...args) => commands.push(args), sync: () => commands.push('Sync') };
+    const state = {
+        turn: 1, remaining: 30, phase: 'aim', activeId: 1, weapon: 'carrot', angle: 34, power: .6, wind: local.wind,
+        bunnies: local.bunnies, shots: [], fromCut: 0, cutCount: 0, cuts: [],
+    };
+    const frame = { round: 1, seq: 1, state, events: [] };
+    const room = { teams: [{ playerId: 41 }, { playerId: 42 }], frame, round: 1 };
+    const game = new OnlineGame(local.land, room, online);
+    return { game, frame, commands, local };
+}
+
+test('Remote players send changes only on their own turn and never advance the clock', () => {
+    for (const id of [41, 42, 43]) {
+        const { game, local, commands } = remote(id);
+        assert.deepEqual(game.preview(), local.preview());
+        const controls = { move: 1, tilt: -.25 };
+        game.update(.1, controls);
+        game.update(.2, controls);
+        game.clear();
+        game.charge();
+        game.release();
+        assert.equal(game.remaining, 30);
+        assert.equal(game.shots.length, 0);
+        assert.deepEqual(commands.map(c => c[1]), id === 41 ? ['axes', 'clear', 'charge', 'release'] : []);
+        game.online.ready = false;
+        assert.equal(game.human, false);
+    }
+});
+
+test('Terrain catches up after gaps without repeating cuts or replaying an old round', () => {
+    const { game, frame, commands } = remote();
+    const send = (seq, fromCut, cuts, round = 1) => game.receive({
+        ...frame, seq, round, state: { ...frame.state, fromCut, cuts, cutCount: fromCut + cuts.length },
+    });
+    const a = { x: 220, y: 540, r: 80 }, b = { x: 470, y: 560, r: 60 };
+    send(2, 0, [a]);
+    send(4, 2, []);
+    assert.deepEqual(commands, ['Sync']);
+    send(5, 0, [a, b]);
+    send(3, 0, [a]);
+    send(6, 2, [a], 2);
+    assert.equal(game.seq, 5);
+    assert.equal(game.land.revision, 2);
+    assert.equal(game.land.solid(b.x, b.y), false);
 });

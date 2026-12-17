@@ -1,4 +1,4 @@
-// Input ownership stays with this local round until the panel closes.
+// Input ownership stays with this round until the panel closes.
 const actions = {
     KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
     KeyW: 'jump', ArrowUp: 'higher', ArrowDown: 'lower', Space: 'charge',
@@ -70,6 +70,10 @@ export class Controls {
     key(e) {
         if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
         const r = this.round;
+        if (r.chat && !r.chat.hidden) {
+            if (e.key === 'Escape') r.toggleChat();
+            return;
+        }
         if (r.paused) {
             if (e.key === 'Escape' && !e.repeat && r.game.phase !== 'over') r.resume();
             if (e.key === 'Tab') {
@@ -78,6 +82,11 @@ export class Controls {
                 buttons[(index + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
                 e.preventDefault();
             }
+            return;
+        }
+        if (r.online && e.key === 'Enter' && !e.repeat && !e.target.closest?.('button')) {
+            e.preventDefault();
+            r.toggleChat();
             return;
         }
         if (e.key === 'Shift') {
@@ -124,14 +133,15 @@ export class Controls {
     }
 
     clear() {
-        this.round.game?.cancel();
+        if (this.round.online) this.round.game?.clear();
+        else this.round.game?.cancel();
         this.held.clear();
         this.drag = null;
     }
 
     blur() {
         this.clear();
-        if (!this.round.paused && this.round.game.phase !== 'over') this.round.overlay('pause');
+        if (!this.round.online && !this.round.paused && this.round.game.phase !== 'over') this.round.overlay('pause');
     }
 
     dispose() {

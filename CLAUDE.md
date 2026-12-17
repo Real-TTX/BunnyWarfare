@@ -12,7 +12,7 @@ device sign-in, portal, `/Admin`, discovery for the apps). It runs in three ways
 - **In the app** (MatGame.Shell, Windows now, mobile later) **online** against a master the player chooses (the built-in default: `MatGameDefaultServer` in `Directory.Build.props`).
 - **In the app offline**: `BunnyWarfare.Local` plays the server's part on the device (the local guest, bots, a local profile).
 
-**Klassik 2D** runs locally in the same page, including without WebGL. It supports human players sharing a device, bots and mixed teams, with no hub calls, account XP or leaderboard effects. The fixed-step simulation owns the destructible mask and passes world coordinates to the Canvas 2D renderer.
+**Klassik 2D** runs without WebGL. Local hotseat and bot games use the fixed-step simulation in `side/game.js`. Online games use `/hub/side` with guests or accounts. The server owns the simulation in Core/Game/Side and ephemeral rooms in Module/Game/Side. Both modes share the Canvas 2D renderer and trajectory guide. Neither affects XP or the leaderboard.
 
 **Players see the full-screen app** (illustrated home screen with sign-in, server selection, Inseltour, lobbies, leaderboard, profile and wardrobe, interactive 3D islands and matches).
 **Only administrators** see the classic MatUi pages, inside MatGame's admin shell.

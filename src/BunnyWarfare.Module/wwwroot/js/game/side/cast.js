@@ -467,7 +467,7 @@ export class SideCast {
         c.lineCap = c.lineJoin = 'round';
         const target = aiming && trajectory(c, game, t);
         for (const b of alive) {
-            const look = b.team === 0 ? this.look : styles[b.team % styles.length];
+            const look = game.online ? game.teams[b.team] : b.team === 0 ? this.look : styles[b.team % styles.length];
             const hit = this.effects.some(e => e.id === b.id && e.type === 'damage' && e.age < .4);
             drawBunny(c, b, game, look, t + b.id * 1.62, hit);
         }

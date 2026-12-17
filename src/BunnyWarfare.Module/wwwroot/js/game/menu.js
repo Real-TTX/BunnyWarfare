@@ -2,6 +2,7 @@
 // (quick match, open matches, new match, leaderboard, profile & team, guide, about).
 import { $, el, icon, button, segmented, field, toast, themeName, LEVEL_NAMES } from './ui.js';
 import { startScreen, applySettings } from './title.js';
+import { startOnline, onlineSignIn, backToAuth } from './side/online.js';
 import { classicSetup } from './side/play.js';
 import { itinerary, tourProgress, totalStars } from './tour.js';
 import { bunnyAvatar, weaponIcon } from './icons.js';
@@ -63,12 +64,13 @@ export class Menu {
                 return;
             }
             if (e.key === 'Escape' && !$('layer-auth').hidden && this.authMode) {
-                this.showAuth();
+                backToAuth(this);
                 return;
             }
             if (e.key === 'Escape' && this.panel && !$('layer-panel').hidden) {
                 e.preventDefault();
-                this.closePanel();
+                if (this.sideOnline) this.sideOnline.exit();
+                else this.closePanel();
             }
         });
     }
@@ -113,6 +115,8 @@ export class Menu {
 
     closePanel(toMenu = true) {
         this.stopClassic();
+        this.sideOnline?.dispose();
+        this.sideOnline = null;
         this.endPreview();
         clearInterval(this.refreshTimer);
         this.disposePreview();
@@ -129,7 +133,7 @@ export class Menu {
 
     head(title, { back = true, extra = [] } = {}) {
         return el('div', 'panel-head', [
-            back ? button(null, { className: 'round-btn', iconName: 'back', title: 'Zurück (Esc)', onClick: () => this.closePanel() }) : null,
+            back ? button(null, { className: 'round-btn', iconName: 'back', title: 'Zurück (Esc)', onClick: () => this.sideOnline ? this.sideOnline.exit() : this.closePanel() }) : null,
             el('h2', 'title', title),
             el('span', 'spacer'),
             ...extra,
@@ -149,6 +153,10 @@ export class Menu {
             layer.replaceChildren(this.unreachablePanel());
             return;
         }
+        if (mode === 'classic') {
+            layer.replaceChildren(onlineSignIn(this));
+            return;
+        }
         if (!mode) {
             this.home = null;
             startScreen(this, layer);
@@ -157,7 +165,7 @@ export class Menu {
         const kind = mode;
         const panel = el('section', 'panel narrow sign-in');
         panel.append(el('div', 'panel-head', [
-            button(null, { className: 'round-btn', iconName: 'back', title: 'Zurück (Esc)', onClick: () => this.showAuth() }),
+            button(null, { className: 'round-btn', iconName: 'back', title: 'Zurück (Esc)', onClick: () => backToAuth(this) }),
             el('h2', 'title small', { login: 'Anmelden', register: 'Konto erstellen', guest: 'Als Gast spielen' }[kind]),
         ]));
         const inputs = {};
@@ -488,7 +496,11 @@ export class Menu {
         $('layer-panel').querySelector('.preview-action')?.focus({ preventScroll: true });
     }
 
-    // ------------------------------------------------------------ local 2D match
+    // ------------------------------------------------------------ 2D matches
+
+    showSideOnline(token) {
+        startOnline(this, token);
+    }
 
     showClassic() {
         classicSetup(this, session.player);
@@ -649,21 +661,23 @@ export class Menu {
                 toast('Das ist kein Einladungslink.');
                 return;
             }
-            this.app.startMatch(m[1].toLowerCase());
+            if (/[?&]classic=/i.test(link.value)) this.showSideOnline(m[1].toLowerCase());
+            else this.app.startMatch(m[1].toLowerCase());
         };
         link.addEventListener('keydown', e => {
             if (e.key === 'Enter') joinLink();
         });
 
         const panel = el('section', 'panel wide', [
-            this.head('Online spielen', {
+            this.head('Online 3D', {
                 extra: [
                     count,
                     button(null, { className: 'round-btn', iconName: 'refresh', title: 'Aktualisieren', onClick: load }),
                     button('Neues Spiel', { className: 'btn green', iconName: 'plus', onClick: () => this.showCreate() }),
                 ],
             }),
-            el('div', 'toolbar', [el('div', 'search', [icon('search'), search]), ...chips]),
+            el('div', 'toolbar', [button('Klassik 2D', { className: 'btn', iconName: 'gamepad', onClick: () => this.showSideOnline() }),
+                el('div', 'search', [icon('search'), search]), ...chips]),
             list,
             el('div', 'joinlink', [icon('link'), link, button('Beitreten', { className: 'btn', iconName: 'arrow-right', onClick: joinLink })]),
         ]);

@@ -8,7 +8,7 @@ Allein gegen Bots oder mit Freunden über das Netz – im Browser, als Windows-A
 BunnyWarfare ist ein Spiel von **[MatGame](https://github.com/Real-TTX/MatGame)**, dem Master der Mat-Spiele: MatGame kümmert sich um Konten, Gäste,
 die Anmeldung der Apps, das Portal und die Administration; BunnyWarfare steckt als Plugin darin.
 
-- **Klassik 2D** – In der Seitenansicht springen die Hasen über Schluchten und graben Krater und Tunnel in den Boden. Spiele auf drei Karten gegen Bots oder mit bis zu vier Teams am selben Gerät.
+- **Klassik 2D** – In der Seitenansicht springen die Hasen über Schluchten und graben Krater und Tunnel in den Boden. Spiele auf drei Karten gegen Bots oder mit bis zu vier Teams am selben Gerät oder online.
 - **Inseltour** – Sieben Etappen führen vom Möhrchen-Atoll bis zum Lavaduell. Jeder Sieg öffnet die nächste Insel. Wer schneller gewinnt, holt bis zu drei Sterne pro Etappe. Die Bestleistung bleibt pro Spieler und Server auf diesem Gerät.
 - **Schnellspiel** – Such dir eine Insel aus, dreh sie in der 3D-Vorschau und wähle Gegner und Kistenhäufigkeit. Gegen reine Bot-Teams hast du den ersten Zug.
 - **Steuerung** – Spiele mit Maus und Tastatur oder per Touch. Die Flugbahn hilft beim Zielen, die Kartenansicht zeigt die ganze Insel. Musik, Effekte, Auflösung und reduzierte Bewegung lassen sich im Hauptmenü einstellen.
@@ -25,7 +25,11 @@ Stack: .NET 10 (Razor Class Library, SignalR), PostgreSQL 17 (EF Core, Schema `b
 
 ## Klassik 2D spielen
 
-Wähle im Hauptmenü **Klassik 2D** und dann Mühlenbucht, Abendschlucht oder Polarpass. Mit **Bot** wechselst du ein gegnerisches Team auf **Mensch**. Beim Wechsel zwischen Spielern pausiert die Uhr, bis der nächste Spieler **Zug starten** drückt. Die Revanche zählt die Siege der laufenden Serie.
+**Online** wählst du unter **Klassik 2D → Online spielen** oder **Mehrspieler → Klassik 2D**. Melde dich mit deinem Konto oder als Gast an. Du kannst einer öffentlichen Lobby beitreten oder eine eigene erstellen. Eine neue Lobby ist zunächst privat. Kopiere den Einladungslink, um Freunde dazuzuholen. Der Gastgeber kann Bots hinzufügen und ab zwei Teams starten. Wer später dazukommt, schaut zu. Über die Sprechblase kannst du während der Partie mit allen im Raum chatten.
+
+Die Uhr läuft im Spielmenü weiter. Bei Verbindungsabbruch bleibt dein Platz 60 Sekunden reserviert. Du kannst denselben Link erneut öffnen. Wenn du aufgibst, bleibst du für die Revanche im Raum. Beim Verlassen scheidet dein Team aus.
+
+**Lokal** wählst du im Hauptmenü **Klassik 2D** und dann Mühlenbucht, Abendschlucht oder Polarpass. Mit **Bot** wechselst du ein gegnerisches Team auf **Mensch**. Beim Wechsel zwischen Spielern pausiert die Uhr, bis der nächste Spieler **Zug starten** drückt. Die Revanche zählt die Siege der laufenden Serie.
 
 | Aktion | Tastatur und Maus |
 | --- | --- |
@@ -36,7 +40,7 @@ Wähle im Hauptmenü **Klassik 2D** und dann Mühlenbucht, Abendschlucht oder Po
 | Ansicht | V oder Mausrad zum Zoomen. Ziehen verschiebt die vergrößerte Ansicht. |
 | Zug beenden, Hilfe, Pause | Tab, H, Esc |
 
-Die Bildschirmtasten funktionieren auch per Touch. Die 2D-Partie läuft lokal im Browser oder in der Windows-App und braucht kein WebGL. Online-Lobbys, Rangliste und Profil-XP gehören zu den 3D-Modi.
+Die Bildschirmtasten funktionieren auch per Touch. 2D läuft im Browser und in der Windows-App ohne WebGL. Die Wertung gilt nur für die aktuelle Serie. Rangliste und Profil-XP bleiben den 3D-Modi vorbehalten.
 
 ## Starten
 

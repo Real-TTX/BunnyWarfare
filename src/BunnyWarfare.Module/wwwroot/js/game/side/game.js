@@ -20,8 +20,59 @@ const pitch = angle => clamp(angle, -80, 85);
 const ready = bunny => bunny.hp > 0;
 const position = b => ({ id: b.id, team: b.team, x: b.x, y: b.y - 19 });
 
-export class SideGame {
+// The same ballistic preview runs against local terrain or the server's crater history.
+export class Trajectory {
+    projectile(angle, power, direction, kind) {
+        const vx = Math.cos(angle * DEG) * direction;
+        const vy = -Math.sin(angle * DEG);
+        const speed = 140 + 815 * power;
+        return {
+            kind, age: 0, bounces: 0,
+            x: this.active.x + 13 * vx, y: this.active.y - 19 + 13 * vy,
+            vx: speed * vx, vy: speed * vy,
+        };
+    }
+
+    // Both the preview and the bots use exactly the same collision checks as a live shot.
+    trace(shot) {
+        shot.age += STEP;
+        shot.vx += STEP * this.wind * 11;
+        shot.vy += STEP * GRAVITY;
+        const steps = Math.max(1, Math.ceil(Math.hypot(shot.vx, shot.vy) * STEP / 2));
+        for (let i = 0; i < steps; i++) {
+            shot.x += shot.vx * STEP / steps;
+            shot.y += shot.vy * STEP / steps;
+            const { x, y } = shot;
+            if (x < 0 || x >= this.land.width || shot.age > 6) return 'miss';
+            if (y >= this.land.water) return 'water';
+            if (this.land.solid(x, y)) return 'land';
+            for (const b of this.bunnies) {
+                if (!ready(b) || (b === this.active && shot.age < 0.12 && shot.kind !== 'leaf')) continue;
+                if ((b.x - x) ** 2 + (b.y - 19 - y) ** 2 <= 18 ** 2) return 'bunny';
+            }
+        }
+        return null;
+    }
+
+    preview() {
+        if (this.phase !== 'aim') return [];
+        const shot = this.projectile(this.angle, this.power, this.active.facing, this.weapon);
+        const points = [];
+        let last = { x: shot.x, y: shot.y };
+        for (;;) {
+            const hit = this.trace(shot);
+            if (hit || (shot.x - last.x) ** 2 + (shot.y - last.y) ** 2 >= 14 ** 2) {
+                last = { x: shot.x, y: shot.y };
+                points.push(last);
+            }
+            if (hit) return points;
+        }
+    }
+}
+
+export class SideGame extends Trajectory {
     constructor({ land, teams, size = 2, seconds = 45, seed = Date.now() }) {
+        super();
         this.land = land;
         this.teams = teams.map(t => ({ ...t, hp: size * 100 }));
         this.seconds = seconds;
@@ -241,59 +292,12 @@ export class SideGame {
         }
     }
 
-    projectile(angle, power, direction, kind) {
-        const vx = Math.cos(angle * DEG) * direction;
-        const vy = -Math.sin(angle * DEG);
-        const speed = 140 + 815 * power;
-        return {
-            kind, age: 0, bounces: 0,
-            x: this.active.x + 13 * vx, y: this.active.y - 19 + 13 * vy,
-            vx: speed * vx, vy: speed * vy,
-        };
-    }
-
     launch() {
         this.phase = 'flight';
         this.charging = false;
         const shot = this.projectile(this.angle, this.power, this.active.facing, this.weapon);
         this.shots.push(shot);
         this.events.push({ type: 'launch', kind: shot.kind, x: shot.x, y: shot.y });
-    }
-
-    // Both the preview and the bots use exactly the same collision checks as a live shot.
-    trace(shot) {
-        shot.age += STEP;
-        shot.vx += STEP * this.wind * 11;
-        shot.vy += STEP * GRAVITY;
-        const steps = Math.max(1, Math.ceil(Math.hypot(shot.vx, shot.vy) * STEP / 2));
-        for (let i = 0; i < steps; i++) {
-            shot.x += shot.vx * STEP / steps;
-            shot.y += shot.vy * STEP / steps;
-            const { x, y } = shot;
-            if (x < 0 || x >= this.land.width || shot.age > 6) return 'miss';
-            if (y >= this.land.water) return 'water';
-            if (this.land.solid(x, y)) return 'land';
-            for (const b of this.bunnies) {
-                if (!ready(b) || (b === this.active && shot.age < 0.12 && shot.kind !== 'leaf')) continue;
-                if ((b.x - x) ** 2 + (b.y - 19 - y) ** 2 <= 18 ** 2) return 'bunny';
-            }
-        }
-        return null;
-    }
-
-    preview() {
-        if (this.phase !== 'aim') return [];
-        const shot = this.projectile(this.angle, this.power, this.active.facing, this.weapon);
-        const points = [];
-        let last = { x: shot.x, y: shot.y };
-        for (;;) {
-            const hit = this.trace(shot);
-            if (hit || (shot.x - last.x) ** 2 + (shot.y - last.y) ** 2 >= 14 ** 2) {
-                last = { x: shot.x, y: shot.y };
-                points.push(last);
-            }
-            if (hit) return points;
-        }
     }
 
     moveShot(s) {

@@ -80,7 +80,7 @@ async function startMatch(token, options = {}) {
         showSignIn();
         return;
     }
-    if (match.active) await match.leave();
+    if (match?.active) await match.leave();
     menu.hideAll();
     menu.blur('strong');
     $('bw-loading').hidden = false;
@@ -99,7 +99,7 @@ async function startMatch(token, options = {}) {
 async function exitMatch({ push = true, returnToTour = false } = {}) {
     $('bw-loading').hidden = true;
     sound.inMatch = false;
-    if (match.active) await match.leave();
+    if (match?.active) await match.leave();
     document.title = 'BunnyWarfare';
     if (push && location.pathname !== BASE) history.pushState({}, '', BASE);
     if (!session.signedIn) showSignIn();
@@ -136,8 +136,8 @@ window.addEventListener('popstate', () => {
 // ---------------------------------------------------------------- session
 
 function showSignIn() {
-    if (match.active) match.leave();
-    menu.showAuth();
+    if (match?.active) match.leave();
+    menu.showAuth(new URLSearchParams(location.search).has('classic') ? 'classic' : null);
 }
 
 async function afterSignIn() {
@@ -146,15 +146,17 @@ async function afterSignIn() {
         location.href = returnUrl;
         return;
     }
+    const classic = new URLSearchParams(location.search).get('classic');
+    if (classic && session.mode === 'online') return menu.showSideOnline(classic);
     if (location.search) history.replaceState(history.state, '', location.pathname);
     const token = tokenInPath();
-    if (token) startMatch(token);
+    if (token && stage) startMatch(token);
     else menu.showMain();
 }
 
 async function signOut() {
     try {
-        if (match.active) await match.leave();
+        if (match?.active) await match.leave();
         await api.logout();
     } catch (error) {
         toast(error.message);
@@ -165,14 +167,14 @@ async function signOut() {
 
 /** Connects again (server: another master, null = offline in the app, undefined = the same), then the sign-in or the menu of that mode. */
 async function reconnect(server) {
-    if (match.active) await match.leave();
+    if (match?.active) await match.leave();
     try {
         if (server === undefined) await api.connect();
         else await api.useServer(server);
     } catch (error) {
         toast(error.message);
     }
-    showcase.release();
+    showcase?.release();
     if (session.signedIn) menu.showMain();
     else showSignIn();
 }
@@ -245,7 +247,7 @@ function frame(now) {
     previous = now;
     requestAnimationFrame(frame);
     // The full-screen illustration covers the 3D stage in the title menu.
-    if (!match.active && !$('title-art').hidden) return;
+    if (menu.classic || (!match.active && !$('title-art').hidden)) return;
     const playing = match.active && match.frame(dt, now, input);
     if (!playing) {
         showcase.update(dt, now / 1000);
@@ -276,13 +278,10 @@ function hideSplash() {
 async function boot() {
     menu.applySettings();
     await loadSprite();
-    if (!stage) {
-        hideSplash();
-        menu.showAuth();
-        return;
+    if (stage) {
+        wireHud();
+        requestAnimationFrame(frame);
     }
-    wireHud();
-    requestAnimationFrame(frame);
     try {
         await api.connect();
     } catch (error) {
@@ -297,4 +296,3 @@ async function boot() {
 }
 
 boot();
-
