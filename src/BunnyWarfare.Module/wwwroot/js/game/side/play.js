@@ -5,6 +5,7 @@ import { MAPS, makeLand, Landscape } from './land.js';
 import { OnlineGame } from './remote.js';
 import { SideGame } from './game.js';
 import { SideCast, paintItem } from './cast.js';
+import { project } from './camera.js';
 import { Controls } from './controls.js';
 import { onlineResult } from './recap.js';
 
@@ -120,15 +121,17 @@ export function classicSetup(menu, player, online = null) {
         menu.head('Klassik 2D', { extra: online ? [el('span', 'side-local', [icon('globe'), 'Online'])]
             : [el('span', 'side-local', [icon('gamepad'), 'Lokal']),
                 button('Online spielen', { className: 'btn green', iconName: 'globe', onClick: () => menu.showSideOnline() })] }),
-        maps, caption,
-        el('div', 'side-settings', [
-            el('div', 'side-options', [
-                option('Teams', 'count', [2, 3, 4]),
-                option('Hasen pro Team', 'size', [1, 2]),
-                option('Zeit pro Zug', 'seconds', [30, 45, 60]),
-                credit,
+        el('div', 'side-setup-body', [
+            el('div', 'side-picker', [maps, caption]),
+            el('div', 'side-settings', [
+                el('div', 'side-options', [
+                    option('Teams', 'count', [2, 3, 4]),
+                    option('Hasen pro Team', 'size', [1, 2]),
+                    option('Zeit pro Zug', 'seconds', [30, 45, 60]),
+                    credit,
+                ]),
+                players,
             ]),
-            players,
         ]),
         el('div', 'panel-foot', [
             el('span', 'sub', online ? 'Freunde und Bots fügst du in der Lobby hinzu.' : 'Tippe auf „Bot“, um gemeinsam an einem Gerät zu spielen.'),
@@ -165,11 +168,9 @@ export class Classic {
         this.map.width = 480;
         this.map.height = 140;
         this.map.title = 'Auf die Übersicht tippen, um die Kamera zu bewegen';
-        this.map.onclick = e => {
-            const rect = this.map.getBoundingClientRect();
-            this.pan = { x: (e.clientX - rect.left) * 1440 / rect.width, y: 440 };
-        };
-        this.root.append(this.canvas, this.header(), this.map, this.toolbar(), this.shade);
+        this.head = this.header();
+        this.bottom = this.toolbar();
+        this.root.append(this.canvas, this.head, this.map, this.bottom, this.shade);
         if (this.online) {
             this.root.classList.add('side-network');
             this.wait = el('div', 'side-restore');
@@ -187,11 +188,16 @@ export class Classic {
         this.steady = document.documentElement.classList.contains('reduce-motion');
         this.score = options.teams.map(() => 0);
         this.world = el('canvas');
-        this.scale = Math.min(1.5, preference('quality', 'high') === 'standard' ? 1 : window.devicePixelRatio || 1);
+        // Use the display density for text and crosshairs, cap the offscreen
+        // canvas on phones where the entire landscape is drawn every frame.
+        this.density = Math.min(2, window.devicePixelRatio || 1);
+        this.scale = Math.min(this.controls.touch ? 1 : 1.5, preference('quality', 'high') === 'standard' ? 1 : window.devicePixelRatio || 1);
         this.world.width = Math.round(1440 * this.scale);
         this.world.height = Math.round(810 * this.scale);
         this.brush = this.world.getContext('2d', { alpha: false });
         this.brush.scale(this.scale, this.scale);
+        this.resize = new ResizeObserver(() => { this.bounds = null; });
+        for (const element of [this.canvas, this.head, this.map, this.bottom]) this.resize.observe(element);
         this.reset();
         this.tick = now => {
             const dt = Math.min(0.08, (now - this.last) / 1000);
@@ -346,6 +352,7 @@ export class Classic {
         this.fire = button('Aufladen', { className: 'side-fire', iconName: 'crosshair', title: 'Zum Aufladen gedrückt halten und loslassen' });
         this.skip = button(null, { className: 'side-skip', title: 'Zug beenden (Tab)', iconName: 'chevron-right', onClick: () => this.game.skip() });
         this.tip = el('span');
+        this.touchItem = el('b');
         const step = (action, name, image, text) => {
             const b = button(text, { title: name, className: 'side-key', iconName: image });
             b.dataset.action = action;
@@ -360,7 +367,7 @@ export class Classic {
         ]);
         this.fire.dataset.action = 'charge';
         return el('div', 'side-bottom', [
-            el('div', 'side-tips', [icon('route'), el('div', 'side-bar', this.stamina), this.tip]),
+            el('div', 'side-tips', [icon('route'), el('div', 'side-bar', this.stamina), this.touchItem, this.tip]),
             el('div', 'side-console', [
                 steps, el('div', 'side-items', this.itemButtons),
                 el('div', 'side-adjust', [this.itemName, angle]),
@@ -430,11 +437,11 @@ export class Classic {
             dialog.append(
                 el('p', null, 'Wer ' + danger + ' fällt, scheidet aus. Krater bleiben bestehen. Das letzte Team gewinnt.'),
                 el('div', 'side-help', [
-                    el('b', null, 'Laufen'), 'A / D oder ← → · W zum Springen',
-                    el('b', null, 'Zielen'), 'Ins Bild tippen oder ↑ ↓ drücken. Mit Umschalt fein einstellen.',
-                    el('b', null, 'Aufladen'), 'Leertaste oder „Aufladen“ halten. Die Punkte zeigen die Flugbahn. Zum Schießen loslassen.',
-                    el('b', null, 'Ansicht'), 'V oder das Auge zum Zoomen. Ziehe die vergrößerte Karte oder tippe auf die Übersicht.',
-                    el('b', null, 'Menü'), online ? 'Esc öffnet das Menü. Die Uhr läuft weiter. Tab beendet den Zug.' : 'Esc zum Abbrechen oder Pausieren. Tab beendet den Zug.',
+                    el('b', null, 'Laufen'), this.controls.touch ? 'Mit den Pfeilen links unten laufen und springen.' : 'A / D oder ← → · W zum Springen',
+                    el('b', null, 'Zielen'), this.controls.touch ? 'Tippe auf ein Ziel. Mit den Pfeilen am Winkel justierst du nach.' : 'Ins Bild tippen oder ↑ ↓ drücken. Mit Umschalt fein einstellen.',
+                    el('b', null, 'Aufladen'), this.controls.touch ? 'Halte „Aufladen“. Lass zum Feuern los oder zieh zum Abbrechen nach oben. Bei voller Kraft schießt du automatisch.' : 'Leertaste oder „Aufladen“ halten. Die Punkte zeigen die Flugbahn. Zum Schießen loslassen.',
+                    el('b', null, 'Ansicht'), 'Mit zwei Fingern, dem Auge oder V zoomen. Ziehe die vergrößerte Karte oder die Übersicht.',
+                    el('b', null, 'Menü'), this.controls.touch ? (online ? 'Das Pausensymbol öffnet das Menü. Die Uhr läuft weiter.' : 'Das Pausensymbol hält das Spiel an.') : online ? 'Esc öffnet das Menü. Die Uhr läuft weiter. Tab beendet den Zug.' : 'Esc zum Abbrechen oder Pausieren. Tab beendet den Zug.',
                 ]),
                 el('div', 'side-legend', items.map(([kind, name, text], i) => el('div', null, [
                     itemIcon(kind), el('span', null, [el('b', null, (i + 1) + ' · ' + name + ' '), text]),
@@ -475,6 +482,14 @@ export class Classic {
             dialog.append(el('div', 'side-actions', [leave, setup, resume]),
                 button('Steuerung & Hilfe', { className: 'btn ghost', iconName: 'help-circle', onClick: () => this.overlay('help') }));
         }
+        if (type === 'pause' && !this.head.querySelector('.sound-btn').offsetWidth) {
+            const label = () => this.sound.muted ? 'Ton einschalten' : 'Ton ausschalten';
+            const sound = button(label(), { className: 'btn ghost', onClick: () => {
+                this.sound.toggle();
+                sound.firstChild.textContent = label();
+            } });
+            dialog.append(sound);
+        }
         this.shade.replaceChildren(dialog);
         const focus = this.shade.querySelector('.primary') ?? this.shade.querySelector('button');
         focus?.focus({ preventScroll: true });
@@ -492,12 +507,33 @@ export class Classic {
     }
 
     setZoom(zoom) {
-        this.zoom = zoom;
-        this.map.hidden = !zoom;
+        const fit = this.portrait ? Math.min(2.8, this.canvas.clientHeight / this.canvas.clientWidth * 1.37) : 1.65;
+        this.magnify(zoom ? fit : 1);
         this.pan = null;
-        this.zoomButton.setAttribute('aria-pressed', String(this.zoom));
         this.focusX = null;
         this.focusY = null;
+    }
+
+    magnify(value) {
+        this.factor = Math.max(1, Math.min(4, value));
+        this.zoom = this.factor > 1;
+        if (this.map.hidden !== !this.zoom || !this.zoomButton.hasAttribute('aria-pressed')) {
+            this.map.hidden = !this.zoom;
+            this.zoomButton.setAttribute('aria-pressed', String(this.zoom));
+            this.bounds = null;
+        }
+    }
+
+    field(h) {
+        if (this.bounds) return this.bounds;
+        const head = this.head.getBoundingClientRect();
+        const top = Math.max(head.bottom, this.head.querySelector('.side-turn').getBoundingClientRect().bottom,
+            this.map.getBoundingClientRect().bottom) + 6;
+        const toolbar = this.bottom.getBoundingClientRect();
+        return this.bounds = {
+            left: head.left, top, width: head.width,
+            height: Math.max(100, (toolbar.height ? toolbar.top : h) - top - 4),
+        };
     }
 
     // Render at a consistent world resolution. A mobile screen can zoom to follow a bunny
@@ -507,24 +543,24 @@ export class Classic {
         const w = canvas.clientWidth, h = canvas.clientHeight;
         if (!w || !h) return;
         if (this.portrait !== (w < h)) {
+            this.controls.clear();
             this.portrait = w < h;
             this.setZoom(this.portrait);
         }
-        const width = Math.round(w * this.scale), height = Math.round(h * this.scale);
+        const width = Math.round(w * this.density), height = Math.round(h * this.density);
         if (canvas.width !== width || canvas.height !== height) {
             canvas.width = width;
             canvas.height = height;
+            this.bounds = null;
         }
-        const scale = Math.min(w / 1440, h / 685) * (this.zoom ? (this.portrait ? Math.min(2.55, h / w * 1.42) : 1.65) : 1);
+        const area = this.field(h);
         const focus = this.pan || game.shots[0] || game.active;
-        const lerp = this.steady ? 1 : 1 - Math.exp(-dt * 10);
+        const lerp = this.steady || this.controls.pointers.size ? 1 : 1 - Math.exp(-dt * 10);
         this.focusX = this.focusX == null ? focus.x : this.focusX + (focus.x - this.focusX) * lerp;
         this.focusY = this.focusY == null ? focus.y : this.focusY + (focus.y - this.focusY) * lerp;
         const shake = () => this.shake * (Math.random() - .5);
-        const axis = (area, full, center) => area >= full ? (area - full) / 2 :
-            Math.min(0, Math.max(area - full, area / 2 - center * scale));
-        const x = axis(w, 1440 * scale, this.focusX) + shake();
-        const y = axis(h, 810 * scale, this.zoom ? this.focusY - 70 : 432) + shake();
+        const view = project(area, this.factor, { x: this.focusX, y: this.focusY });
+        const x = view.x + shake(), y = view.y + shake(), scale = view.scale;
         this.view = { x, y, scale };
         const scene = this.brush;
         scene.save();
@@ -532,7 +568,7 @@ export class Classic {
         this.cast.draw(scene, this.clock, dt, this.steady, Math.max(0, -x / scale), Math.min(1440, (w - x) / scale));
         this.landscape.water(scene, this.clock, this.steady);
         scene.restore();
-        ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+        ctx.setTransform(this.density, 0, 0, this.density, 0, 0);
         // Continue the map's sky and water colours beyond the playfield.
         const world = this.world;
         const dw = 1440 * scale, dh = 810 * scale;
@@ -555,14 +591,28 @@ export class Classic {
             ctx.fillStyle = fade;
             ctx.fillRect(0, y - 1, w, dh * .12);
         }
-        if (this.zoom && this.map.clientWidth) this.drawOverview(w);
+        // A wide screen can extend beyond the edges of the arena. Shade the
+        // stretched edge pixels so moving details do not streak into the bezel.
+        if (x > 12 || x + dw < w - 12) {
+            const margin = (outer, inner) => {
+                const shade = ctx.createLinearGradient(outer, 0, inner, 0);
+                shade.addColorStop(0, sky[0]);
+                shade.addColorStop(.68, sky[0] + 'df');
+                shade.addColorStop(1, sky[0] + '00');
+                ctx.fillStyle = shade;
+                ctx.fillRect(outer, 0, inner - outer, h);
+            };
+            if (x > 12) margin(0, x + 8);
+            if (x + dw < w - 12) margin(w, x + dw - 8);
+        }
+        if (this.zoom && this.map.clientWidth) this.drawOverview(area);
     }
 
-    drawOverview(screenWidth) {
+    drawOverview(area) {
         const c = this.map.getContext('2d');
         const { x, scale } = this.view;
-        const left = -x / scale / 3;
-        const width = screenWidth / scale / 3;
+        const left = (area.left - x) / scale / 3;
+        const width = area.width / scale / 3;
         c.drawImage(this.world, 0, 285 * this.scale, this.world.width, 420 * this.scale, 0, 0, 480, 140);
         c.fillStyle = '#06173469';
         c.fillRect(0, 0, left, 140);
@@ -651,7 +701,10 @@ export class Classic {
         });
         this.itemButtons.forEach((b, i) => {
             const on = items[i][0] === g.weapon;
-            if (on) label(this.itemName, items[i][1]);
+            if (on) {
+                label(this.itemName, items[i][1]);
+                label(this.touchItem, items[i][1]);
+            }
             if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on));
             b.disabled = !g.human || g.charging;
         });
@@ -666,12 +719,13 @@ export class Classic {
         const touch = this.controls.touch;
         label(this.tip, g.phase !== 'aim' ? (g.phase === 'flight' ? 'Unterwegs!' : 'Zug endet …') :
             this.online && g.mine !== active.team ? (g.mine < 0 ? 'Zuschauen · ' : '') + team.name + ' ist am Zug' :
-            team.bot ? 'Bot ist am Zug' : g.charging ? 'Zum Schießen loslassen' :
-                touch ? 'Zum Zielen auf die Karte tippen' : 'A D laufen  ·  W springen  ·  ↑ ↓ zielen  ·  Leertaste halten');
+            team.bot ? 'Bot ist am Zug' : g.charging ? (touch ? 'Hochziehen zum Abbrechen' : 'Zum Schießen loslassen') :
+                touch ? 'Auf Ziel tippen' : 'A D laufen  ·  W springen  ·  ↑ ↓ zielen  ·  Leertaste halten');
     }
 
     dispose() {
         cancelAnimationFrame(this.raf);
+        this.resize.disconnect();
         this.controls.dispose();
         this.sound.inMatch = false;
     }

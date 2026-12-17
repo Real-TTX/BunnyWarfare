@@ -15,6 +15,28 @@ import { $, toast } from './ui.js';
 
 const PLAY_PATH = new RegExp(`^${BASE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}Play/([0-9a-f-]{36})/?$`, 'i');
 
+// Mobile browsers may move the visible part of the page above a keyboard
+// without resizing the layout viewport. Keep forms inside that visible part.
+function watchKeyboard() {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    const sync = event => {
+        const open = viewport.scale === 1 && window.innerHeight - viewport.height > 80;
+        root.classList.toggle('keyboard-open', open);
+        root.style.setProperty('--visible-height', viewport.height + 'px');
+        root.style.setProperty('--visible-top', viewport.offsetTop + 'px');
+        if (open && event?.type === 'resize') requestAnimationFrame(() => {
+            if (document.activeElement?.matches('input, textarea')) {
+                document.activeElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
+        });
+    };
+    viewport.addEventListener('resize', sync);
+    viewport.addEventListener('scroll', sync);
+    sync();
+}
+
 function initStage() {
     try {
         return new Stage($('bw-stage'));
@@ -276,6 +298,7 @@ function hideSplash() {
 }
 
 async function boot() {
+    watchKeyboard();
     menu.applySettings();
     await loadSprite();
     if (stage) {

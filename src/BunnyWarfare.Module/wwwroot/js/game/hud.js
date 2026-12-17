@@ -10,6 +10,14 @@ export class Hud {
         this.weaponButtons = new Map();
         this.lobbyMap = null;
         this.chatLogs = [$('bw-chat-log')];
+        this.scores = button(null, {
+            className: 'battle-scores', title: 'Teamübersicht',
+            onClick: () => this.scores.setAttribute('aria-expanded', String(!this.scores.matches('[aria-expanded=true]'))),
+        });
+        this.scores.setAttribute('aria-controls', 'bw-teams');
+        this.scores.setAttribute('aria-expanded', 'false');
+        this.scores.append(el('span', 'score-bars'), icon('chevron-down'));
+        $('bw-teams').before(this.scores);
     }
 
     show(on) {
@@ -322,8 +330,12 @@ export class Hud {
     teams(teams, bunnies, currentTeam, myTeam) {
         // Keep the nodes alive for smooth health transitions, stable scroll position and cached portraits.
         const box = $('bw-teams');
+        const bars = this.scores.firstElementChild;
         const all = [...bunnies];
-        if (box.children.length !== teams.length) box.replaceChildren();
+        if (box.children.length !== teams.length) {
+            box.replaceChildren();
+            bars.replaceChildren();
+        }
         teams.forEach((t, i) => {
             const own = all.filter(b => b.team === t.index);
             const hp = own.reduce((sum, b) => sum + (b.alive ? Math.max(0, b.health) : 0), 0);
@@ -341,7 +353,14 @@ export class Hud {
                 ]);
                 row.style.setProperty('--team', t.color);
                 box.append(row);
+                const score = el('span', 'score', [el('b'), el('span', 'meter', el('i'))]);
+                score.style.setProperty('--team', t.color);
+                bars.append(score);
             }
+            const score = bars.children[i];
+            score.firstElementChild.textContent = String(hp);
+            score.lastElementChild.firstElementChild.style.width = share(hp, max);
+            score.classList.toggle('is-current', t.index === currentTeam);
             const extras = (t.effects ?? []).map(e => e === 'double' ? '×2' : e === 'turbo' ? 'Turbo' : e).join(' ');
             row.classList.toggle('is-current', t.index === currentTeam);
             row.classList.toggle('is-out', t.out || !alive);
@@ -391,6 +410,8 @@ export class Hud {
         this.weaponButtons.clear();
         $('bw-weapons').replaceChildren();
         $('bw-teams').replaceChildren();
+        this.scores.firstElementChild.replaceChildren();
+        this.scores.setAttribute('aria-expanded', 'false');
     }
 
     power(value, charging, preview) {
@@ -442,7 +463,7 @@ export class Hud {
         if (!open) return;
         button.classList.remove('has-message');
         $('bw-chat-log').scrollTop = $('bw-chat-log').scrollHeight;
-        if (focus && !$('bw-chat-form').hidden) $('bw-chat-input').focus();
+        if (focus && !$('bw-chat-form').hidden) $('bw-chat-input').focus({ preventScroll: true });
     }
 
     chat({ name, color, text, system }) {

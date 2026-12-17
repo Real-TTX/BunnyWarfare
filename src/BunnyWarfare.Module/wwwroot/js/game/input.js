@@ -4,7 +4,8 @@ export class Input {
     constructor(surface, handlers) {
         this.held = new Set();
         this.handlers = handlers;
-        this.drag = null;
+        // Only track fingers that started on the scene. The other thumb can use the stick.
+        const pointers = new Map();
 
         window.addEventListener('keydown', e => {
             if (typing(e) || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -19,34 +20,48 @@ export class Input {
         window.addEventListener('blur', () => {
             // Losing focus cancels a held action. A synthetic keyup would fire a charging shot.
             this.held.clear();
-            this.drag = null;
+            pointers.clear();
         });
         window.addEventListener('focusin', e => {
             if (typing(e)) this.held.clear();
         });
 
         surface.addEventListener('pointerdown', e => {
-            if (!e.isPrimary || (e.button !== 0 && e.button !== 2)) return;
+            const touch = e.pointerType === 'touch';
+            if ((!touch && !e.isPrimary) || (e.button !== 0 && e.button !== 2) || pointers.size >= 2) return;
             surface.setPointerCapture(e.pointerId);
-            this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, button: e.button };
+            const other = pointers.values().next().value;
+            if (other) other.tap = false;
+            pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button, touch, moved: 0, tap: !other });
         });
         surface.addEventListener('pointermove', e => {
-            if (!this.drag || this.drag.id !== e.pointerId) return;
-            const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y;
-            this.drag.x = e.clientX;
-            this.drag.y = e.clientY;
-            this.drag.moved += Math.abs(dx) + Math.abs(dy);
-            handlers.rotate?.(dx, dy, this.drag.button, e.shiftKey);
+            const drag = pointers.get(e.pointerId);
+            if (!drag) return;
+            const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+            // Ignore finger jitter when placing an airstrike. A pinch never places a target.
+            if (drag.touch && drag.tap && Math.hypot(dx, dy) < 7) return;
+            if (pointers.size === 2) {
+                const [a, b] = pointers.values();
+                const other = drag === a ? b : a;
+                const before = Math.max(24, Math.hypot(drag.x - other.x, drag.y - other.y));
+                const after = Math.max(24, Math.hypot(e.clientX - other.x, e.clientY - other.y));
+                handlers.zoom?.((before / after - 1) / 0.0012);
+            } else {
+                drag.moved += Math.abs(dx) + Math.abs(dy);
+                if (drag.moved >= 6) drag.tap = false;
+                handlers.rotate?.(dx, dy, drag.button, e.shiftKey);
+            }
+            drag.x = e.clientX;
+            drag.y = e.clientY;
         });
         const end = e => {
-            if (!this.drag || this.drag.id !== e.pointerId) return;
-            if (this.drag.moved < 6 && this.drag.button === 0) handlers.click?.(e.clientX, e.clientY);
-            this.drag = null;
+            const drag = pointers.get(e.pointerId);
+            pointers.delete(e.pointerId);
+            if (e.type === 'pointerup' && drag?.tap && drag.button === 0) handlers.click?.(e.clientX, e.clientY);
         };
         surface.addEventListener('pointerup', end);
-        surface.addEventListener('pointercancel', e => {
-            if (this.drag?.id === e.pointerId) this.drag = null;
-        });
+        surface.addEventListener('pointercancel', end);
+        surface.addEventListener('lostpointercapture', end);
         surface.addEventListener('wheel', e => {
             e.preventDefault();
             handlers.zoom?.(e.deltaY);

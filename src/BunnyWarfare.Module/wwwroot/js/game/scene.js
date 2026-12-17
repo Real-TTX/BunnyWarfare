@@ -181,7 +181,9 @@ export class CameraRig {
             this.overrideZoom = Math.min(1.7, Math.max(0.3, (this.overrideZoom ?? 1) * (1 + delta * 0.0012)));
             return;
         }
-        const from = this.shownDistance ?? this.distance;
+        // A pinch can produce several deltas per render. Accumulate them on the goal,
+        // otherwise the smoothed camera loses most of the movement between frames.
+        const from = this.manualZoom ? this.distance : this.shownDistance ?? this.distance;
         this.distance = Math.min(this.maxDistance, Math.max(3.5, from * (1 + delta * 0.0012)));
         this.manualZoom = true;
     }

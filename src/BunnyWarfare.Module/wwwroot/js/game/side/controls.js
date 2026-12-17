@@ -1,3 +1,5 @@
+import { fieldScale, gestureFocus } from './camera.js';
+
 // Input ownership stays with this round until the panel closes.
 const actions = {
     KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
@@ -11,6 +13,7 @@ export class Controls {
         this.events = new AbortController();
         const on = (target, type, fn) => target.addEventListener(type, fn, { signal: this.events.signal });
         this.held = new Map();
+        this.pointers = new Map();
         on(window, 'keydown', e => this.key(e));
         on(window, 'keyup', e => this.end(e.code));
         on(window, 'blur', () => this.blur());
@@ -24,40 +27,79 @@ export class Controls {
                 e.preventDefault();
                 key.setPointerCapture(e.pointerId);
                 this.start(e.pointerId, key.dataset.action);
-            } else if (e.target === canvas && e.isPrimary) {
+            } else if (e.target === round.map) {
+                round.map.setPointerCapture(e.pointerId);
+                this.overview(e);
+            } else if (e.target === canvas && round.view && this.pointers.size < 2) {
                 canvas.setPointerCapture(e.pointerId);
-                const { x, y, scale } = round.view;
-                this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY,
-                    fx: (canvas.clientWidth / 2 - x) / scale, fy: (canvas.clientHeight / 2 - y) / scale + 70 };
-                if (!round.zoom) this.aim(e);
+                this.pointers.set(e.pointerId, e);
+                this.resetGesture(this.pointers.size > 1);
+                if (e.pointerType === 'mouse' && !round.zoom) this.aim(e);
+            }
+        });
+        on(round.map, 'pointermove', e => {
+            if (round.map.hasPointerCapture(e.pointerId)) this.overview(e);
+        });
+        on(round.fire, 'pointermove', e => {
+            if (this.held.get(e.pointerId) === 'charge' &&
+                e.clientY < round.fire.getBoundingClientRect().top - 22) {
+                this.end(e.pointerId, true);
             }
         });
         on(canvas, 'pointermove', e => {
-            const d = this.drag;
-            if (e.pointerId !== d?.id || round.paused) return;
-            if (!round.zoom) return this.aim(e);
-            const dx = e.clientX - d.x, dy = e.clientY - d.y;
-            if (Math.hypot(dx, dy) > 5) d.moved = true;
-            if (d.moved) round.pan = { x: d.fx - dx / round.view.scale, y: d.fy - dy / round.view.scale };
-        });
-        on(root, 'pointerup', e => {
-            if (e.pointerId === this.drag?.id) {
-                if (!this.drag.moved && !round.paused) this.aim(e);
-                this.drag = null;
+            if (!this.pointers.has(e.pointerId) || round.paused) return;
+            this.pointers.set(e.pointerId, e);
+            const d = this.drag, p = this.pointerCenter();
+            if (Math.hypot(p.x - d.x, p.y - d.y) > 5) d.moved = true;
+            if (this.pointers.size === 2) round.magnify(d.factor * p.distance / d.distance);
+            if (!round.zoom) {
+                round.pan = null;
+                if (this.pointers.size === 1 && !d.pinched) this.aim(e);
+            } else if (d.moved) {
+                const area = round.field(canvas.clientHeight);
+                round.pan = gestureFocus(area, fieldScale(area) * round.factor, d.anchor, p);
             }
-            this.end(e.pointerId);
         });
-        for (const event of ['pointercancel', 'lostpointercapture']) {
-            on(root, event, e => {
-                if (e.pointerId === this.drag?.id) this.drag = null;
-                this.end(e.pointerId, true);
-            });
-        }
+        const finish = (e, cancelled) => {
+            if (this.pointers.delete(e.pointerId)) {
+                if (!cancelled && !this.drag.moved && !round.paused) this.aim(e);
+                this.resetGesture(true);
+            }
+            this.end(e.pointerId, cancelled);
+        };
+        on(root, 'pointerup', e => finish(e, false));
+        for (const event of ['pointercancel', 'lostpointercapture']) on(root, event, e => finish(e, true));
         on(canvas, 'wheel', e => {
             if (e.ctrlKey || !e.deltaY || round.paused) return;
             e.preventDefault();
             if ((e.deltaY < 0) !== round.zoom) round.toggleZoom();
         });
+    }
+
+    overview(e) {
+        const rect = this.round.map.getBoundingClientRect();
+        const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        this.round.pan = { x: fraction * 1440, y: 465 };
+    }
+
+    pointerCenter() {
+        const [first, second = first] = this.pointers.values();
+        return {
+            x: (first.clientX + second.clientX) / 2,
+            y: (first.clientY + second.clientY) / 2,
+            distance: Math.max(8, Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY)),
+        };
+    }
+
+    resetGesture(pinched) {
+        this.drag = null;
+        if (!this.pointers.size) return;
+        const center = this.pointerCenter();
+        const { x, y, scale } = this.round.view;
+        this.drag = {
+            ...center, factor: this.round.factor, moved: pinched, pinched,
+            anchor: { x: (center.x - x) / scale, y: (center.y - y) / scale },
+        };
     }
 
     aim(e) {
@@ -111,7 +153,7 @@ export class Controls {
     start(key, action) {
         const game = this.round.game;
         if (!game.human) return;
-        if (action === 'charge' && game.charging) return;
+        if (action === 'charge' && (game.charging || [...this.held.values()].includes('charge'))) return;
         this.held.set(key, action);
         if (action === 'jump') game.jump();
         if (action === 'charge') game.charge();
@@ -137,6 +179,7 @@ export class Controls {
         if (this.round.online) this.round.game?.clear();
         else this.round.game?.cancel();
         this.held.clear();
+        this.pointers.clear();
         this.drag = null;
     }
 
@@ -150,6 +193,7 @@ export class Controls {
         // or a connection that has just left the room.
         this.events.abort();
         this.held.clear();
+        this.pointers.clear();
         this.drag = null;
     }
 }

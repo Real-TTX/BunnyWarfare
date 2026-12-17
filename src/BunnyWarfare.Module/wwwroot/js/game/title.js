@@ -96,7 +96,7 @@ export function startScreen(menu, layer, player = null) {
     if (!localOnly) links.append(shortcut('Anleitung', 'book', () => menu.showGuide()));
 
     const status = el(api.isApp && !localOnly ? 'button' : 'span', `session-label is-${session.mode}`,
-        online ? session.serverName ?? 'Online' : 'Offline');
+        el('span', null, online ? session.serverName ?? 'Online' : 'Offline'));
     status.title = api.isApp ? 'Server wechseln' : session.server ?? '';
     if (api.isApp && !localOnly) {
         status.type = 'button';
@@ -157,7 +157,7 @@ function options(menu) {
     };
     const quality = segmented([{ label: 'Standard', value: 'standard' }, { label: 'Hoch', value: 'high' }],
         preference('quality', 'high'), v => update('quality', v));
-    const panel = el('section', 'panel narrow preferences', [
+    const panel = el('section', 'panel menu-panel narrow preferences', [
         menu.head('Einstellungen'),
         el('div', 'stack', [
             toggle('Ton', !sound.muted, () => sound.toggle()),

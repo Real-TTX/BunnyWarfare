@@ -123,6 +123,8 @@ export function roomBrowser(controller) {
     const input = inputField('Einladungslink oder Code');
     input.placeholder = 'Link oder Code';
     input.spellcheck = false;
+    input.autocapitalize = 'none';
+    input.enterKeyHint = 'go';
     const enter = button('Beitreten', { type: 'submit', iconName: 'arrow-right' });
     const form = el('form', 'sr-join', [icon('link'), input, enter]);
     form.onsubmit = e => {
@@ -191,7 +193,18 @@ function invitation(controller) {
             }
         },
     });
-    return el('div', 'sr-invite', [icon('link'), input, copy]);
+    // Keep the link selectable even when the phone offers a native share sheet.
+    const share = navigator.share && matchMedia('(any-pointer: coarse)').matches && button('Teilen', {
+        className: 'btn green',
+        title: 'Einladungslink teilen',
+        onClick: async () => {
+            try { await navigator.share({ title: 'BunnyWarfare · Klassik 2D', url: input.value }); }
+            catch (error) {
+                if (error.name !== 'AbortError') toast('Teilen nicht möglich. Kopiere den Link.', 'info');
+            }
+        },
+    });
+    return el('div', 'sr-invite', [icon('link'), input, copy, share]);
 }
 
 export function lobbyChat(controller, title = 'Lobby-Chat') {
@@ -201,6 +214,7 @@ export function lobbyChat(controller, title = 'Lobby-Chat') {
     log.tabIndex = 0;
     const input = inputField('Nachricht schreiben');
     input.maxLength = 240;
+    input.enterKeyHint = 'send';
     const send = button(null, { type: 'submit', className: 'btn', title: 'Senden', iconName: 'arrow-right' });
     const form = el('form', 'sr-send', [input, send]);
     form.onsubmit = e => {
@@ -229,7 +243,11 @@ export function lobbyChat(controller, title = 'Lobby-Chat') {
             log.append(el('div', 'sr-message', [el('b', null, name), el('span', null, text)]));
         }
         previous = lines.slice();
-        if (atEnd) log.scrollTop = log.scrollHeight;
+        if (atEnd) {
+            // The first snapshot can arrive before the panel has been mounted.
+            if (log.isConnected) log.scrollTop = log.scrollHeight;
+            else if (lines.length) requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+        }
     };
     return box;
 }

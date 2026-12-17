@@ -38,7 +38,7 @@
     background: linear-gradient(#ffffff44, transparent), var(--aqua);
     transition: width .24s;
 }
-.battle-turn, .battle-icon, .battle-menu, .battle-chat, .battle-team, .battle-console, #bw-tips {
+.battle-turn, .battle-icon, .battle-menu, .battle-chat, .battle-team, .battle-scores, .battle-console, #bw-tips {
     background: var(--plate);
     border: 2px solid var(--stroke);
     box-shadow: var(--depth);
@@ -155,7 +155,8 @@
 .team-name { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
 .team-name b { font: 400 17px/1.1 var(--display); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .team-name small { color: var(--frost); font-size: 10px; text-transform: uppercase; }
-#bw-hud .battle-team .meter i { background: linear-gradient(#fff6, transparent), var(--team); }
+#bw-hud :is(.battle-team, .score) .meter i { background: linear-gradient(#fff6, transparent), var(--team); }
+.battle-scores { display: none; }
 .team-life { text-align: right; line-height: 1.1; }
 .team-life strong { display: block; font: 400 20px/1 var(--display); }
 .team-life span { font-size: 11px; color: var(--frost); }
@@ -583,13 +584,34 @@
     #bw-challenge { left: auto; right: 0; transform: none; font-size: 11px; }
 }
 @media (any-pointer: coarse) {
+    #bw-hud { -webkit-touch-callout: none; }
+    #bw-hud input { -webkit-touch-callout: default; }
+    .battle-icon, .battle-angle button { width: 44px; height: 44px; }
+    .battle-menu button, #bw-chat-form .field { min-height: 44px; }
+    #bw-btn-skip { min-width: 44px; }
+    #bw-btn-fire { min-height: 48px; }
+    .loadout-item .key { display: none; }
+    .battle-loadout { touch-action: pan-x; scroll-snap-type: x proximity; scrollbar-width: none; }
+    .loadout-item { scroll-snap-align: start; }
+    #bw-hud .loadout-item { touch-action: pan-x; }
+    #bw-hud #bw-btn-fire:active { transform: none; filter: brightness(1.12); }
+    .battle-chat { display: flex; flex-direction: column; width: min(340px, 100vw - var(--left) - var(--right)); }
+    .battle-chat .chatlog { min-height: 0; }
+    #bw-chat-form { flex: none; }
+    .keyboard-open .battle-chat {
+        position: fixed;
+        top: calc(var(--visible-top, 0px) + var(--top));
+        right: var(--right);
+        max-height: calc(var(--visible-height, 100dvh) - var(--top) - 6px);
+        animation: none;
+    }
     #bw-stick {
         position: absolute;
-        bottom: calc(var(--bottom) + 130px);
+        bottom: calc(var(--bottom) + 138px);
         left: calc(var(--left) + 12px);
         display: grid;
         place-items: center;
-        width: clamp(80px, 15vw, 104px);
+        width: clamp(88px, 15vw, 104px);
         aspect-ratio: 1;
         background: #14243da6;
         border: 2px solid #ffffffac;
@@ -602,14 +624,146 @@
     #bw-stick > svg { width: 100%; }
     .battle-teams { max-height: max(42px, calc(100dvh - 270px)); }
 }
-@media (any-pointer: coarse) and (max-height: 500px) {
-    #bw-stick { bottom: calc(var(--bottom) + 99px); width: 80px; }
-    .battle-teams { max-height: max(46px, calc(100dvh - 215px)); }
+
+/* Leave the middle of the scene free. Tap the team bars for names, survivors and bonuses. */
+@media (any-pointer: coarse) and ((max-width: 890px) or (max-height: 600px)) {
+    #bw-hud { --score-top: var(--top); --pad: 7px; }
+    .battle-turn { width: 255px; padding: 3px 8px 3px 4px; gap: 7px; }
+    .turn-copy strong { font-size: 18px; }
+    .turn-copy small { font-size: 11px; }
+    .turn-dial { width: 39px; font-size: 19px; }
+    .battle-wind { display: flex; flex-direction: column; min-width: 59px; padding: 0 0 0 6px; gap: 0; }
+    .battle-wind svg { width: 24px; }
+    .battle-wind small { font-size: 11px; }
+    .battle-wind .meter { display: none !important; }
+    .battle-nav { gap: 5px; }
+    .battle-scores {
+        position: absolute;
+        top: var(--score-top);
+        left: var(--left);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: min(192px, 100vw - var(--left) - var(--right) - 103px);
+        height: 44px;
+        padding: 4px 6px 4px 9px;
+        color: var(--frost);
+        font: 400 16px/1 var(--display);
+        border-radius: 13px;
+    }
+    .score-bars { display: flex; flex: 1; min-width: 0; gap: 5px; }
+    .score { flex: 1; min-width: 0; }
+    .score b { font-weight: inherit; }
+    .score.is-current { color: var(--sun); }
+    #bw-hud .score .meter { margin-top: 3px; height: 6px; }
+    .score-bars:has(> :nth-child(5)) {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        font-size: 13px;
+        row-gap: 2px;
+    }
+    #bw-hud .score-bars:has(> :nth-child(5)) .meter { margin-top: 0; height: 4px; }
+    .battle-scores[aria-expanded=true] .ico { transform: rotate(180deg); }
+    .battle-scores[aria-expanded=false] + .battle-teams { display: none; }
+    .battle-teams {
+        top: calc(var(--score-top) + 50px);
+        width: min(265px, 100vw - var(--left) - var(--right));
+        max-height: calc(100dvh - var(--score-top) - var(--bottom) - 50px);
+        z-index: 3;
+        padding: 6px;
+        border-radius: 16px;
+        background: var(--stroke);
+    }
+    .battle-team { margin-bottom: 4px; }
+    .battle-team:last-child { margin-bottom: 0; }
+    .battle-team .portrait { display: block; }
+    .team-name small { display: inline; }
+    #bw-challenge {
+        top: calc(100% + 6px);
+        min-height: 40px;
+        font-size: 12px;
+        padding: 3px 9px;
+    }
+    #bw-impact { top: calc(var(--top) + 105px); font-size: 17px; }
+    .battle-actions { gap: 6px; min-width: 0; }
+    .battle-aim { max-width: 128px; gap: 1px; }
+    #bw-equipped { font-size: 11px; }
+    .battle-angle { gap: 1px; }
+    .battle-angle strong { min-width: 38px; font-size: 16px; }
+    #bw-btn-fire { min-width: 92px; padding-inline: 5px; font-size: 17px; }
+    #bw-btn-fire .ico, #bw-power-label { display: none; }
+    #bw-power-number { margin-inline: auto; font-size: 17px; }
+    #bw-power { width: 75px; }
+    #bw-btn-skip { width: 44px; padding: 0; }
+    #bw-tips { gap: 9px; font-size: 12px; padding: 4px 8px; }
+    .run-meter { gap: 3px; }
+    .run-meter .meter { width: 35px; }
+    .run-meter b { min-width: 36px; }
 }
-@media (any-pointer: coarse) and (max-height: 500px) and (max-width: 740px) {
-    .battle-teams { max-height: max(40px, calc(100dvh - 280px)); }
+@media (any-pointer: coarse) and (max-width: 799px) {
+    #bw-hud { --score-top: calc(var(--top) + 55px); }
+    .battle-turn {
+        left: var(--left);
+        width: min(265px, 100vw - var(--left) - var(--right) - 200px);
+        transform: none;
+    }
+    #bw-challenge {
+        position: fixed;
+        top: calc(var(--top) + 55px);
+        right: var(--right);
+        left: auto;
+        transform: none;
+    }
 }
-@media (any-pointer: coarse) and (max-width: 890px) and (min-height: 501px) {
-    #bw-stick { bottom: calc(var(--bottom) + 194px); }
-    .battle-teams { max-height: calc(100dvh - 395px); }
+@media (any-pointer: coarse) and (max-width: 550px) {
+    .battle-turn { width: calc(100vw - var(--left) - var(--right) - 103px); }
+    .battle-scores { width: min(265px, 100vw - var(--left) - var(--right) - 103px); }
+    #bw-challenge { top: calc(var(--top) + 107px); }
+    #bw-impact { top: calc(var(--top) + 155px); }
+    .battle-chat, .battle-menu { max-height: calc(100dvh - var(--top) - var(--bottom) - 108px); }
+}
+@media (any-pointer: coarse) and (max-width: 890px) and (min-height: 501px),
+       (any-pointer: coarse) and (max-width: 479px) {
+    .battle-dock { gap: 6px; }
+    .battle-console { width: min(510px, 100%); flex-direction: column; padding: 4px 5px 6px; gap: 4px; }
+    .battle-console.retreat { width: auto; }
+    .battle-loadout { justify-content: safe center; gap: 3px; }
+    .loadout-item { height: 46px; flex: 1 0 44px; }
+    .loadout-item .wico { width: 29px; height: 29px; }
+    #bw-power { flex: 1; min-width: 42px; max-width: 135px; }
+    #bw-stick { bottom: calc(var(--bottom) + 191px); }
+}
+@media (any-pointer: coarse) and (max-width: 359px) {
+    .battle-actions { gap: 4px; }
+    .battle-aim { max-width: 120px; }
+    .battle-angle strong { min-width: 29px; }
+    #bw-btn-fire { min-width: 74px; padding-inline: 3px; font-size: 15px; }
+    #bw-power-number { font-size: 15px; }
+    #bw-tips { gap: 5px; font-size: 11px; }
+}
+@media (any-pointer: coarse) and (max-height: 500px) and (min-width: 480px) {
+    #bw-stick { bottom: calc(var(--bottom) + 93px); width: clamp(72px, 22dvh, 92px); left: calc(var(--left) + 5px); }
+    .battle-console { padding: 2px 6px 5px; }
+    .battle-loadout { align-items: center; }
+    .loadout-item { width: clamp(44px, 5.5vw, 54px); height: 48px; }
+    #bw-tips { margin-left: 104px; justify-self: center; font-size: 11px; }
+    #bw-power { width: clamp(52px, 9.5vw, 78px); }
+}
+@media (any-pointer: coarse) and (max-height: 500px) and (min-width: 480px) and (max-width: 699px) {
+    /* A partially visible item hints that this strip can be swiped. */
+    .loadout-item { width: 48px; }
+}
+@media (any-pointer: coarse) and (max-height: 370px) {
+    #bw-challenge { min-height: 36px; }
+    #bw-impact { top: calc(var(--top) + 58px); }
+}
+@media (any-pointer: coarse) and (max-height: 290px) and (min-width: 480px) {
+    #bw-stick { bottom: calc(var(--bottom) + 80px); width: 64px; }
+}
+@media (any-pointer: coarse) and (max-width: 550px) {
+    #bw-hud:has(.battle-scores[aria-expanded=true]) #bw-challenge { visibility: hidden; }
+}
+@media (any-pointer: coarse) and (min-width: 800px) and (max-height: 500px) {
+    /* A high arc passes directly under the clock, so keep goals under the menu. */
+    #bw-challenge { left: auto; right: calc(50% - 50vw + var(--right)); transform: none; }
 }

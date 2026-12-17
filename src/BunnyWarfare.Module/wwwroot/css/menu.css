@@ -198,54 +198,29 @@ span.session-label { cursor: default; }
         background: linear-gradient(0deg, #0b2654 3%, #07559d 30%, transparent 62%),
             #07559d url('../img/island-rush.webp') 83% top / auto 64% no-repeat;
     }
-    .title-screen { justify-content: flex-end; align-items: center; padding: 72px 0 max(56px, 7dvh); }
-    .title-column { width: min(92vw, 55dvh, 520px); margin-left: 0; gap: 16px; }
-    .title-mark { width: min(88%, 38dvh); }
-    .play-modes { width: 94%; }
-    .mode-button { min-height: clamp(44px, 6.4dvh, 68px); font-size: clamp(20px, 3dvh, 30px); }
+    .mode-button { font-size: clamp(20px, 3dvh, 30px); }
     .mode-button.featured { min-height: clamp(50px, 7.6dvh, 72px); font-size: clamp(22px, 3.4dvh, 34px); }
-    .title-bar { gap: 6px; }
-    .player-chip { gap: 8px; padding-right: 8px; max-width: 47vw; }
+    .player-chip { max-width: 47vw; }
     .player-chip > .ico { display: none; }
     .player-chip .name b { font-size: 17px; }
     .player-chip small { font-size: 11px; }
     .title-tools { gap: 7px; }
-    .title-bar .round-btn { width: 40px; height: 40px; }
-    .title-footer { gap: 12px; }
-    .title-footer .menu-link, .session-label { font-size: 12px; }
     .title-footer .menu-link .ico { display: none; }
-    .menu-links { gap: 18px; }
-    .announce { top: 80px; width: 94%; max-width: none; bottom: auto; font-size: 13px; }
+    .announce { font-size: 13px; }
     .announce span { max-height: 8dvh; }
 }
 @media (max-height: 620px) and (min-aspect-ratio: 1/1) {
-    .title-screen { padding-block: 52px 32px; }
-    .title-column { width: min(43vw, 440px); margin-left: 4vw; gap: 10px; }
-    .title-mark { width: min(43dvh, 80%); }
-    .play-modes { width: 100%; gap: 7px; }
-    .mode-button, .mode-button.featured { font-size: clamp(16px, 3.8dvh, 23px); min-height: clamp(32px, 8.5dvh, 46px); border-width: 2px; }
-    .title-bar { top: 6px; }
-    .player-chip { padding: 3px 10px 3px 4px; }
-    .player-chip .name b { font-size: 16px; }
-    .player-chip .portrait { width: 30px; }
-    .player-chip small { display: none; }
-    .menu-links { gap: 12px; }
-    .menu-link { font-size: 13px; }
-    .title-footer { bottom: 4px; }
+    .mode-button, .mode-button.featured { border-width: 2px; }
 }
 @media (max-height: 410px) {
-    .title-screen { padding-top: 50px; }
-    .title-column { gap: 7px; }
-    .title-mark { width: 34dvh; }
     .menu-link .ico { display: none; }
-    .title-tools .round-btn { width: 34px; height: 34px; }
 }
 
 /* Shared panels for setup, player profiles, wardrobe and settings. */
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
+    transition-duration: 0s !important;
 }
 .reduce-motion .drift { display: none; }
 .layer.dim, #layer-auth:not(.title-screen) { background: #05193685; }
@@ -509,13 +484,233 @@ span.session-label { cursor: default; }
 }
 @media (max-width: 360px) {
     .quick-main .opt { grid-template-columns: 1fr; }
-    .menu-links { gap: 12px; }
-    .menu-link, .title-footer .menu-link, .session-label { font-size: 11px; }
     .title-tools { gap: 5px; }
-    .title-bar .round-btn { width: 36px; height: 36px; }
     .create .seg button { padding: 2px; font-size: 12px; }
     .menu-link .ico { display: none; }
     .panel > .panel-foot { gap: 6px; }
     .panel > .panel-foot .btn { padding-inline: 9px; }
     .panel > .panel-foot .btn .ico { display: none; }
+}
+
+/* Reserve real space for both bars. Announcements and large text may grow the
+   page, but must never cover the actions below them. */
+.session-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.session-label::before { flex: none; }
+@media (max-width: 760px), (max-height: 620px), (max-aspect-ratio: 1/1) {
+    :is(#menu, #layer-auth).title-screen {
+        --edge: clamp(10px, 3vw, 24px);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr auto;
+        gap: 8px;
+        padding: max(8px, env(safe-area-inset-top)) max(var(--edge), env(safe-area-inset-right))
+                 max(3px, env(safe-area-inset-bottom)) max(var(--edge), env(safe-area-inset-left));
+        align-items: center;
+        overscroll-behavior: contain;
+        background: linear-gradient(transparent 78%, #061e49a6);
+    }
+    .title-screen :is(.title-bar, .title-footer, .announce) { position: static; min-width: 0; }
+    .title-screen .title-bar { gap: 8px; align-items: center; }
+    .title-screen .title-footer { grid-row: 4; gap: clamp(9px, 2.7vw, 20px); }
+    .title-screen .title-bar .round-btn { width: 44px; height: 44px; }
+    .title-screen .player-chip { min-width: 0; min-height: 44px; padding: 3px 8px 3px 4px; gap: 9px; }
+    .title-screen .player-chip .portrait { width: 38px; }
+    .title-screen .player-chip small { margin-top: 1px; }
+    .title-screen .announce { grid-row: 2; justify-self: center; width: auto; max-width: 100%; padding: 8px 12px; }
+    :is(#menu, #layer-auth).title-screen .title-column {
+        grid-row: 3;
+        width: min(100%, 56dvh, 500px);
+        justify-self: center;
+        align-self: end;
+        gap: clamp(10px, 1.7dvh, 18px);
+        margin: 0;
+    }
+    :is(#menu, #layer-auth).title-screen .title-mark { width: min(92%, 32dvh); }
+    :is(#menu, #layer-auth).title-screen .play-modes { width: 100%; gap: clamp(8px, 1.25dvh, 14px); }
+    #menu.title-screen .mode-button:not(.featured),
+    #layer-auth.title-screen .mode-button { min-height: clamp(44px, 6.1dvh, 68px); }
+    .title-screen .menu-links { width: 100%; gap: 6px; }
+    .title-screen .menu-links:empty { display: none; }
+    .title-screen .menu-links .menu-link {
+        flex: 1;
+        font-size: clamp(13px, 3.5vw, 16px);
+        border-radius: 14px;
+        background: #0c2e60e6;
+        border: 1px solid #92dcff77;
+        filter: none;
+    }
+    .title-screen :is(.session-label, .menu-link) { min-height: 44px; }
+    .title-screen .title-footer > * { font-size: clamp(12px, 2.5vw, 14px); }
+    .title-screen .session-label { min-width: 0; }
+    .title-screen .title-footer .menu-link { flex: none; }
+}
+@media (max-width: 480px) {
+    .title-footer:has(a) span.session-label { display: none; }
+    .title-footer:has(a) { justify-content: space-between; flex-wrap: wrap; }
+    .title-screen .menu-links .ico { display: none; }
+}
+@media (min-width: 500px) and (max-height: 620px) and (min-aspect-ratio: 1/1) {
+    :is(#menu, #layer-auth).title-screen { padding-block-start: max(5px, env(safe-area-inset-top)); gap: 5px; }
+    :is(#menu, #layer-auth).title-screen .title-column {
+        width: 100%;
+        align-self: center;
+        align-items: center;
+        grid-template-columns: min(100%, clamp(320px, 54vw, 530px)) minmax(0, 1fr);
+        gap: 10px;
+    }
+    :is(#menu, #layer-auth).title-screen .title-mark { grid-column: 2; grid-row: 1 / 3; align-self: end; width: min(91%, 47dvh); }
+    :is(#menu, #layer-auth).title-screen .play-modes { gap: 8px; grid-column: 1; }
+    #menu.title-screen .play-modes:has(:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #menu.title-screen .mode-button.featured { grid-column: 1 / -1; }
+    :is(#menu, #layer-auth).title-screen .mode-button {
+        font-size: clamp(16px, 2.35vw, 22px);
+        min-height: clamp(44px, 12dvh, 58px);
+        padding-inline: .55em;
+        gap: .38em;
+    }
+    :is(#menu, #layer-auth).title-screen .mode-button.featured { font-size: clamp(19px, 2.85vw, 26px); }
+    #menu.title-screen .mode-button:not(.featured) { min-height: clamp(44px, 12dvh, 58px); }
+    .title-screen .tour-count { font-size: 11px; padding: 3px 6px; }
+    .title-screen .tour-count .ico { width: 12px; }
+    .title-screen .mode-button:has(.tour-count) > .ico:last-child { display: none; }
+    .title-screen .menu-links .menu-link { font-size: clamp(13px, 1.8vw, 16px); }
+    .title-screen .menu-links { grid-column: 1; }
+    .title-screen .player-chip .portrait { width: 32px; }
+    .title-screen .player-chip small { display: none; }
+    .title-screen .player-chip .name b { font-size: 17px; }
+}
+@media (min-width: 500px) and (max-width: 670px) and (max-height: 620px) and (min-aspect-ratio: 1/1) {
+    .title-screen .mode-button:has(.tour-count) > .ico:first-child { display: none; }
+}
+@media (hover: none) {
+    .title-screen .mode-button:hover:not(:active), .title-screen .round-btn:hover:not(:active) { transform: none; }
+}
+
+/* The keyboard can reduce the visual viewport without changing 100dvh.
+   Limit these offsets to menus, since the battle and lobby layers pan separately. */
+#layer-auth:not(.title-screen), #layer-panel:has(> .menu-panel) {
+    inset-block: var(--visible-top, 0px) auto;
+    height: var(--visible-height, 100dvh);
+}
+:is(#layer-auth, #layer-panel) > :is(.sign-in, .menu-panel) {
+    max-height: 100%;
+    scroll-padding-block: 12px 78px;
+    overscroll-behavior: contain;
+}
+.keyboard-open .menu-panel > .panel-foot { position: static; }
+.menu-panel :is(.playercell, .teamcell, .mcard2 .meta, .profile-hero .who) { overflow-wrap: anywhere; }
+.preferences .opt { flex-wrap: wrap; gap: 8px; }
+.preferences .seg button { flex-basis: auto; }
+@media (max-width: 960px), (max-height: 620px), (pointer: coarse) {
+    #layer-auth:not(.title-screen), #layer-panel:has(> .menu-panel) {
+        padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+                 max(14px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    }
+    :is(.menu-panel, .sign-in) .round-btn { width: 44px; height: 44px; }
+    :is(.menu-panel, .sign-in) :is(.btn.small, .chip, .switch, .preview-action) { min-height: 44px; }
+    :is(.menu-panel, .sign-in) .field { font-size: 16px; }
+    .menu-panel .seg button { min-height: 40px; }
+    .preferences .volume { grid-template-columns: 58px minmax(0, 1fr) 44px; }
+    .preferences .volume input { min-width: 0; height: 44px; margin: 0; }
+    .preferences .stack { gap: 10px; margin-top: 12px; }
+    .menu-panel .wardrobe-grid { max-height: none; }
+    .menu-panel .toolbar { gap: 6px; }
+    .menu-panel .toolbar .chip { flex: 1; }
+    .menu-panel .chip { justify-content: center; }
+    .menu-panel .toolbar .search { min-width: 0; }
+    .menu-panel .joinlink .field { flex-basis: 210px; }
+    .menu-panel .guide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+    .menu-panel .keys { overflow-wrap: anywhere; }
+    .menu-panel .podium { min-height: 0; gap: 6px; margin-block: 0 12px; }
+    .menu-panel .podium .place { min-width: 0; width: min(31%, 125px); }
+    .menu-panel .podium .who { max-width: 100%; }
+    .menu-panel .podium .who b { max-width: 100%; font-size: 15px; }
+    .menu-panel .podium .portrait { width: 56px; height: 56px; }
+    .menu-panel .podium .who small { display: block; font-size: 12px; }
+    .menu-panel .podium .block { font-size: 26px; padding-top: 0; border-width: 3px; -webkit-text-stroke-width: 3px; }
+    .menu-panel .podium .first .block { height: 68px; }
+    .menu-panel .podium .second .block { height: 51px; }
+    .menu-panel .podium .third .block { height: 39px; }
+}
+@media (max-width: 760px) {
+    .menu-panel .toolbar .search { flex-basis: 100%; }
+    .menu-panel .toolbar .chip { padding-inline: 5px; }
+    .menu-panel .toolbar .btn { flex: 1 1 100%; }
+    .menu-panel .mcard2 { grid-template-columns: 68px minmax(0, 1fr); gap: 10px; padding: 10px; }
+    .menu-panel .mcard2 canvas { width: 68px; height: 68px; }
+    .menu-panel .mcard2 h4 { white-space: normal; overflow-wrap: anywhere; }
+    .menu-panel .mcard2 .row { gap: 6px; }
+    .menu-panel .joinlink > .ico { display: none; }
+    .menu-panel .joinlink .btn { flex: 1; }
+    .menu-panel .tabs .chip { flex: 1; padding-inline: 6px; }
+    .menu-panel .profile-hero { gap: 12px; }
+    .menu-panel .profile-hero .pname { font-size: 24px; }
+    .menu-panel .hero-portrait .portrait { width: 92px; height: 92px; }
+    .menu-panel .wardrobe-stage { width: min(100%, 240px, 42dvh); }
+    .menu-panel .wardrobe-me .portrait { width: 60px; height: 60px; }
+    .menu-panel .wardrobe-caption { flex: 1; }
+    .menu-panel .wardrobe { gap: 12px; }
+    .menu-panel .panel-foot .spacer { display: none; }
+    .menu-panel .panel-foot .btn { flex-grow: 1; }
+    .menu-panel .quick-main .opt { grid-template-columns: 68px minmax(0, 1fr); }
+    .menu-panel .seg button { white-space: normal; }
+    .menu-panel .wshot-name b { white-space: normal; overflow-wrap: anywhere; }
+    .menu-panel .wshots { grid-auto-columns: clamp(138px, 38vw, 178px); }
+
+    /* Keep all five statistics available even when a full table won't fit. */
+    .leaderboard .table, .leaderboard tbody { display: block; }
+    .leaderboard thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+    .leaderboard tbody tr {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.3fr);
+        border: 1px solid #d3dae0;
+        border-radius: 14px;
+        margin-bottom: 8px;
+        background: #fffdf8;
+        overflow: hidden;
+    }
+    .leaderboard tbody tr.is-me { background: #ffe9cc; border-color: #efb865; }
+    .leaderboard .table tbody td {
+        display: block;
+        border: none;
+        background: none;
+        padding: 5px;
+        min-width: 0;
+    }
+    .leaderboard .table .rank { grid-row: span 2; align-self: center; width: auto; text-align: center; }
+    .leaderboard .table :is(td:nth-child(2), td:nth-child(3)) { grid-column: 2 / -1; }
+    .leaderboard .playercell { font-size: 16px; font-weight: 900; }
+    .leaderboard .table .teamcell { color: var(--muted); }
+    .leaderboard .table tbody .num {
+        text-align: center;
+        padding-inline: 0;
+        border-top: 1px solid #d3dae0;
+        overflow-wrap: anywhere;
+    }
+    .leaderboard .table .num::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); }
+    .leaderboard td[colspan] { grid-column: 1 / -1; }
+}
+@media (max-width: 500px) {
+    .menu-panel.profile > .tabs { display: grid; grid-template-columns: 2fr 3fr; }
+    .leaderboard .toolbar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .leaderboard .toolbar .search { grid-column: 1 / -1; }
+    .leaderboard .side-local { display: inline-flex; gap: 4px; padding: 4px 7px; font-size: 12px; }
+    .online .panel-head .btn { flex: 1 1 60%; }
+    .sign-in .btn.big { font-size: 21px; padding-inline: 10px; }
+    .preferences .opt .seg { flex: 1 1 165px; }
+}
+@media (max-width: 380px) {
+    .menu-panel .quick-main .opt { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 540px) and (max-height: 540px) {
+    .sign-in.narrow:has(form) { width: min(690px, 100%); }
+    .sign-in form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: end; }
+    .sign-in form .btn.big { font-size: 20px; min-height: 48px; margin: 0; padding: 6px 10px; }
+    .sign-in form .btn:nth-child(odd) { grid-column: 1 / -1; }
+    .sign-in .form-row { min-width: 0; }
+    .menu-panel .panel-head, .sign-in .panel-head { margin-bottom: 10px; }
+    .menu-panel .wardrobe { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+    .menu-panel .wardrobe-grid { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); }
+    .menu-panel .panel-foot { position: static; }
+    .menu-panel .podium { display: none; }
 }

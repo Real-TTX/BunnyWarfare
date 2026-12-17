@@ -166,44 +166,140 @@
     .sr-invite > .ico { display: none; }
     .sr-invite .btn { font-size: 16px; padding-inline: 10px; }
 }
-@media (max-width: 700px) {
-    .sr-columns { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-    .sr-browser .panel-head .sr-badge { display: none; }
-    .sr-social > h3 { margin-top: 0; }
-    .sr-log { min-height: 130px; }
-    .sr-join > .ico { display: none; }
-    .sr-chat { padding: 10px 10px 13px; gap: 8px; }
+@media (any-pointer: coarse), (max-width: 760px), (max-height: 560px) {
+    #layer-panel:has(> .sr-browser, > .sr-lobby) {
+        inset-block: var(--visible-top, 0px) auto;
+        height: var(--visible-height, 100dvh);
+        padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+                 max(14px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    }
+    .panel:is(.sr-browser, .sr-lobby) { max-height: 100%; }
+    :is(.sr-browser, .sr-lobby) :is(.btn, .field) { min-height: 44px; }
+    :is(.sr-browser, .sr-lobby) .round-btn { width: 44px; height: 44px; }
+    .sr-team .btn { min-width: 44px; }
+    .sr-invite .field { font-size: 16px; }
+}
+/* Phones: keep navigation and primary actions reachable while the list scrolls. */
+@media (max-width: 760px), (max-height: 560px) {
+    .panel:is(.sr-browser, .sr-lobby) {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        padding: 10px 11px 14px;
+    }
+    :is(.sr-browser, .sr-lobby) .panel-head { margin: 0 0 10px; gap: 7px; }
+    :is(.sr-browser, .sr-lobby) .panel-head .title { font-size: clamp(20px, 5.6vw, 28px); }
+    :is(.sr-browser, .sr-lobby) .panel-head .btn { font-size: 16px; padding: 6px 9px; }
+    .sr-browser .panel-head .sr-badge, .sr-join > .ico, .sr-invite > .ico { display: none; }
+    .sr-row { margin-bottom: 7px; }
+    .sr-list { max-height: none; padding-right: 1px; gap: 9px; overscroll-behavior: contain; }
+    .sr-join { margin-top: 9px; }
+    .sr-join .btn, .sr-invite .btn { padding-inline: 9px; font-size: 16px; }
+    .sr-join .field, .sr-invite .field { padding-inline: 8px; }
+    .sr-columns { gap: 10px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+    .sr-scenery { height: clamp(80px, 13dvh, 128px); margin-bottom: 8px; }
+    .sr-scenery > div { padding: 25px 10px 8px; }
+    .sr-scenery h3 { font-size: 22px; }
     .sr-details span { font-size: 13px; }
-    .sr-invite { margin-bottom: 16px; }
-    .sr-list { max-height: 58dvh; }
-    .sr-empty { grid-template-columns: 1fr; min-height: 0; }
-    .sr-empty canvas { height: 122px; }
-    .sr-empty div { padding: 14px; }
-    .sr-empty p { font-size: 14px; margin-top: 6px; }
+    .sr-teams .sr-row { margin-bottom: 8px; gap: 6px; }
+    .sr-teams .sr-row .btn { font-size: 14px; padding-inline: 8px; gap: 4px; }
+    .sr-roster { gap: 5px; }
+    .sr-team { padding-block: 2px; min-height: 52px; }
+    .sr-team-name small { font-size: 12px; }
+    .sr-open { min-height: 32px; justify-content: center; padding: 3px; font-size: 13px; }
+    .sr-open .ico { width: 18px; height: 18px; }
+    .sr-social > h3 { margin: 0 0 6px; font-size: 18px; }
+    .sr-invite { margin-bottom: 10px; gap: 6px; }
+    .sr-lobby .sr-chat { padding: 9px 9px 12px; gap: 7px; }
+    .sr-lobby .sr-chat h3 { font-size: 18px; }
+    .sr-lobby .sr-log { min-height: clamp(76px, 12dvh, 140px); padding: 8px; }
+    .sr-lobby .sr-message + .sr-message { margin-top: 5px; }
+    .sr-lobby .panel-foot {
+        position: static;
+        margin: 8px 0 0;
+        padding: 8px 0 0;
+        border-top: 2px solid #14243d1c;
+        gap: 8px;
+        background: none;
+    }
+    .sr-lobby .panel-foot .btn.big { font-size: 18px; min-height: 46px; padding: 6px 12px; }
     .sr-status { font-size: 14px; }
 }
-@media (max-width: 570px) {
-    .sr-room { grid-template-columns: 75px minmax(0, 1fr); padding: 8px 9px 11px; gap: 8px; }
-    .sr-room > canvas { aspect-ratio: 1; object-fit: cover; }
-    .sr-room > .btn { grid-column: 1/-1; min-height: 39px; }
-    .sr-browser .panel-head .btn, .sr-lobby .panel-head .btn, .sr-join .btn { font-size: 16px; padding: 6px 9px; min-height: 40px; }
-    .sr-browser .panel-head .btn .ico, .sr-join .btn .ico, .sr-lobby .panel-head .btn .ico { display: none; }
+@media (max-width: 660px) {
+    .sr-columns { grid-template-columns: minmax(0, 1fr); }
     .sr-lobby .panel-head .sr-badge { font-size: 12px; padding: 5px 8px; }
+    .sr-status .ico { display: none; }
+    .sr-empty { min-height: 0; }
+    .sr-empty div { padding: 14px; }
+    .sr-empty p { font-size: 14px; margin-top: 6px; }
+}
+@media (max-width: 539px) {
+    .sr-browser .panel-head .btn .ico, .sr-join .btn .ico, .sr-lobby .panel-head .btn .ico { display: none; }
+    .sr-empty { grid-template-columns: 1fr; }
+    .sr-empty canvas { height: 122px; }
+    .sr-room { grid-template-columns: clamp(88px, 28vw, 124px) minmax(0, 1fr); padding: 8px 8px 11px; gap: 7px 10px; }
+    .sr-room > canvas { align-self: end; }
+    .sr-room > .btn { min-width: 0; padding-inline: 3px; align-self: start; font-size: 16px; }
+    .sr-room > .btn .ico { display: none; }
+    .sr-summary { grid-area: 1 / 2 / 3; }
+    .sr-heading { gap: 4px; }
     .sr-heading h3 { font-size: 19px; }
-    .sr-heading .sr-badge, .sr-details span { font-size: 12px; }
+    .sr-heading .sr-badge, .sr-details span, .sr-saved { font-size: 12px; }
     .sr-heading .sr-badge { padding: 3px 6px; }
     .sr-details { column-gap: 7px; }
     .sr-host { font-size: 13px; }
-    .sr-status .ico { display: none; }
-    .sr-join .field { padding-inline: 8px; }
 }
 @media (max-width: 400px) {
-    .sr-browser .panel-head, .sr-lobby .panel-head, .sr-row { gap: 5px; }
+    .sr-browser .panel-head, .sr-lobby .panel-head { gap: 4px; }
     .sr-lobby .panel-head .sr-badge .ico, .sr-team .sr-badge .ico { display: none; }
     .sr-team .sr-badge { padding-inline: 5px; }
-    .sr-browser .panel-head .title, .sr-lobby .panel-head .title { font-size: 21px; }
-    .sr-teams .sr-row .btn { font-size: 14px; padding-inline: 7px; }
     .sr-lobby .panel-foot .btn.big { font-size: 17px; padding-inline: 8px; }
     .sr-lobby .panel-foot .btn .ico { display: none; }
-    .sr-status { font-size: 12px; }
+    .sr-status { font-size: 13px; }
+}
+@media (max-width: 360px) {
+    :is(.sr-browser, .sr-lobby) .panel-head .btn { font-size: 15px; padding-inline: 6px; }
+    .sr-heading .sr-badge .ico, .sr-invite .btn .ico { display: none; }
+    .sr-room > .btn { font-size: 14px; }
+}
+/* Shallow landscape screens have space for chat beside the roster. */
+@media (min-width: 540px) and (max-height: 560px) {
+    .panel:is(.sr-browser, .sr-lobby) { padding: 6px 10px 10px; }
+    :is(.sr-browser, .sr-lobby) .panel-head { margin-bottom: 6px; }
+    .sr-empty { min-height: 0; }
+    .sr-empty canvas { max-height: 33dvh; }
+    .sr-empty div { padding: 10px; }
+    .sr-columns { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+    .sr-teams, .sr-social { overflow-y: auto; scrollbar-width: thin; }
+    .sr-social > h3, .sr-invite .btn .ico, .sr-team .sr-badge .ico { display: none; }
+    .sr-lobby .sr-log { min-height: 45px; }
+    .sr-lobby .sr-chat { padding: 6px 6px 9px; gap: 5px; }
+    .sr-lobby .panel-foot { margin-top: 5px; padding-top: 5px; }
+    .sr-scenery { height: 65px; margin-bottom: 5px; }
+    .sr-scenery > div { padding-bottom: 5px; }
+    .sr-scenery h3 { font-size: 19px; }
+    .sr-invite { margin-bottom: 8px; }
+    .sr-roster { padding-bottom: 4px; }
+}
+@media (max-width: 539px) and (max-height: 760px) {
+    .sr-scenery { height: 78px; }
+    /* The map already shows occupied and available team slots. */
+    .sr-open { display: none; }
+}
+@media (max-height: 360px) {
+    .sr-lobby .sr-chat h3 { display: none; }
+    .sr-lobby .sr-log { min-height: 36px; }
+}
+
+/* The visual viewport may shrink to a single input row above a landscape keyboard. */
+.keyboard-open .sr-lobby :is(.sr-teams, .sr-social > h3, .sr-invite, .panel-foot),
+.keyboard-open .sr-browser .sr-row { display: none; }
+.keyboard-open .sr-lobby .sr-columns { display: flex; }
+.keyboard-open .sr-lobby .sr-social { width: 100%; min-height: 0; overflow: hidden; }
+.keyboard-open .sr-lobby .sr-chat { min-height: 0; }
+.keyboard-open .sr-lobby .sr-log { min-height: 0; flex-basis: 185px; }
+@media (max-height: 560px) {
+    .keyboard-open :is(.sr-lobby, .sr-browser) .panel-head,
+    .keyboard-open .sr-lobby .sr-chat h3 { display: none; }
+    .keyboard-open .sr-lobby .sr-log { padding-block: 0; }
 }

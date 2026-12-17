@@ -790,15 +790,25 @@ export class Match {
     wireControls() {
         const fire = $('bw-btn-fire');
         fire.addEventListener('pointerdown', e => {
-            if (e.button !== 0 || !this.canAim()) return;
+            if (e.button !== 0 || !this.canAim() || this.state.charging) return;
             e.preventDefault();
             fire.setPointerCapture(e.pointerId);
             this.startCharge(`pointer-${e.pointerId}`);
+            this.chargeY = e.clientY;
+        });
+        fire.addEventListener('pointermove', e => {
+            if (e.pointerType === 'touch' && this.state.charging === `pointer-${e.pointerId}` && e.clientY < this.chargeY - 60) {
+                this.state.charging = false;
+                this.state.power = 0;
+                this.refreshHud(false);
+            }
         });
         fire.addEventListener('pointerup', e => this.releaseCharge(`pointer-${e.pointerId}`));
-        fire.addEventListener('lostpointercapture', e => {
+        const cancelShot = e => {
             if (this.state.charging === `pointer-${e.pointerId}`) this.cancelInput();
-        });
+        };
+        fire.addEventListener('lostpointercapture', cancelShot);
+        fire.addEventListener('pointercancel', cancelShot);
         fire.addEventListener('contextmenu', e => e.preventDefault());
         window.addEventListener('blur', () => this.cancelInput());
         document.addEventListener('visibilitychange', () => {
@@ -808,20 +818,23 @@ export class Match {
         for (const [id, step] of [['bw-pitch-down', -1], ['bw-pitch-up', 1]]) {
             const button = $(id);
             button.addEventListener('pointerdown', e => {
-                if (e.button !== 0 || !this.canAim()) return;
+                if (e.button !== 0 || !this.canAim() || this.tilt) return;
                 e.preventDefault();
                 button.setPointerCapture(e.pointerId);
                 this.tilt = step;
+                this.tiltPointer = e.pointerId;
                 this.adjustPitch(step * Math.PI / 180);
                 this.tiltAt = performance.now() + 230;
             });
-            button.addEventListener('lostpointercapture', () => { this.tilt = 0; });
+            button.addEventListener('lostpointercapture', e => {
+                if (this.tiltPointer === e.pointerId) this.tilt = 0;
+            });
             button.addEventListener('contextmenu', e => e.preventDefault());
         }
 
         const stick = $('bw-stick');
         const move = e => {
-            if (!stick.hasPointerCapture(e.pointerId)) return;
+            if (e.pointerId !== this.stickPointer || !stick.hasPointerCapture(e.pointerId)) return;
             const r = stick.getBoundingClientRect();
             const x = e.clientX - r.left - r.width / 2;
             const y = e.clientY - r.top - r.height / 2;
@@ -830,12 +843,16 @@ export class Match {
             stick.querySelector('i').style.transform = `translate(${x / k * 76}%, ${y / k * 76}%)`;
         };
         stick.addEventListener('pointerdown', e => {
+            if (this.stick || !this.isMine()) return;
             e.preventDefault();
+            this.stickPointer = e.pointerId;
             stick.setPointerCapture(e.pointerId);
             move(e);
         });
         stick.addEventListener('pointermove', move);
-        stick.addEventListener('lostpointercapture', () => this.releaseStick());
+        stick.addEventListener('lostpointercapture', e => {
+            if (e.pointerId === this.stickPointer) this.releaseStick();
+        });
 
         $('bw-results').onclick = () => this.hud.showResults(true);
         $('bw-challenge').onclick = () => this.help(true);
@@ -847,6 +864,7 @@ export class Match {
         });
         document.addEventListener('pointerdown', e => {
             if (!this.active || !this.world) return;
+            if (!e.target.closest('.battle-scores, #bw-teams')) this.hud.scores.setAttribute('aria-expanded', 'false');
             if (!e.target.closest('#bw-chat, #bw-btn-chat')) this.hud.openChat(false);
             if (!e.target.closest('#bw-dropdown, #bw-btn-menu')) this.menu(false);
         });
@@ -858,6 +876,7 @@ export class Match {
 
     releaseStick() {
         this.stick = null;
+        this.stickPointer = null;
         $('bw-stick').querySelector('i').style.transform = '';
     }
 
@@ -907,6 +926,7 @@ export class Match {
             else if (!$('bw-help').hidden) this.help(false);
             else if (!$('bw-chat').hidden) this.hud.openChat(false);
             else if (!$('bw-dropdown').hidden) this.menu(false);
+            else if (this.hud.scores.matches('[aria-expanded=true]')) this.hud.scores.setAttribute('aria-expanded', 'false');
             else if (!$('layer-over').hidden) return false;
             else if (this.state.charging) this.cancelInput();
             else if (this.state.birdManual) this.toggleBird(false);
@@ -1105,10 +1125,10 @@ export class Match {
         if (retreat) return s.stamina < 0.01 ? 'Ausdauer verbraucht' : touch ? 'In Deckung laufen!' : 'Mit WASD in Deckung laufen!';
         if (targeting) {
             if (s.airTarget && s.blocked) return 'Wähle eine freie Stelle an Land';
-            return s.airTarget ? 'Ziel ändern oder bestätigen' : 'Tippe auf die Insel, um ein Ziel zu setzen';
+            return s.airTarget ? 'Ziel ändern oder bestätigen' : touch ? 'Auf das Ziel tippen' : 'Tippe auf die Insel, um ein Ziel zu setzen';
         }
-        if (s.charging) return touch ? 'Für die Vorschau an der Marke loslassen' : 'An der Marke loslassen  ·  Esc bricht ab';
-        if (touch) return charged ? 'Ziehen zum Drehen  ·  Halten und loslassen' : 'Ziehen zum Drehen  ·  Feuer antippen';
+        if (s.charging) return touch ? 'Loslassen · Zum Abbrechen hochziehen' : 'An der Marke loslassen  ·  Esc bricht ab';
+        if (touch) return charged ? 'Zum Drehen ziehen · Zum Laden halten' : 'Zum Drehen ziehen · Feuer antippen';
         return `WASD laufen  ·  Maus ziehen  ·  ↑ ↓ Winkel  ·  Leertaste ${charged ? 'halten' : 'drücken'}`;
     }
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OnlineGame } from '../src/BunnyWarfare.Module/wwwroot/js/game/side/remote.js';
 import { SideGame } from '../src/BunnyWarfare.Module/wwwroot/js/game/side/game.js';
+import { project, fieldScale, gestureFocus } from '../src/BunnyWarfare.Module/wwwroot/js/game/side/camera.js';
 import { makeLand, MAPS } from '../src/BunnyWarfare.Module/wwwroot/js/game/side/land.js';
 
 function duel({ map = 'meadow', count = 2, bots = [], size = 2, seed = 1 } = {}) {
@@ -207,4 +208,35 @@ test('Terrain catches up after gaps without repeating cuts or replaying an old r
     assert.equal(game.seq, 5);
     assert.equal(game.land.revision, 2);
     assert.equal(game.land.solid(b.x, b.y), false);
+});
+
+test('The wide view fits all spawns, name tags and the waterline between the mobile controls', () => {
+    const areas = [
+        { left: 7, top: 146, width: 306, height: 257 },
+        { left: 47, top: 61, width: 750, height: 237 },
+        { left: 7, top: 64, width: 554, height: 184 },
+    ];
+    for (const { id } of MAPS) {
+        const { bunnies, land } = duel({ map: id, count: 4 });
+        for (const area of areas) {
+            const { x, y, scale } = project(area, 1, bunnies[0]);
+            for (const bunny of bunnies) {
+                assert.ok(x + bunny.x * scale >= area.left);
+                assert.ok(x + bunny.x * scale <= area.left + area.width);
+                assert.ok(y + (bunny.y - 111) * scale >= area.top);
+            }
+            assert.ok(y + land.water * scale <= area.top + area.height);
+        }
+    }
+});
+
+test('Pinching and panning keep a touched point fixed, including asymmetric safe areas', () => {
+    const area = { left: 41, top: 67, width: 717, height: 255 };
+    const anchor = { x: 682, y: 361 };
+    for (const [zoom, point] of [[1.8, { x: 324, y: 183 }], [2.4, { x: 413, y: 215 }]]) {
+        const focus = gestureFocus(area, fieldScale(area) * zoom, anchor, point);
+        const { x, y, scale } = project(area, zoom, focus);
+        assert.ok(Math.abs((point.x - x) / scale - anchor.x) < 1e-8);
+        assert.ok(Math.abs((point.y - y) / scale - anchor.y) < 1e-8);
+    }
 });

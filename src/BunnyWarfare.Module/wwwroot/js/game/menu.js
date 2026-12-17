@@ -315,7 +315,7 @@ export class Menu {
         const lead = session.mode === 'offline'
             ? 'Du spielst auf diesem Gerät gegen Bots.'
             : `Du spielst auf ${session.serverName ?? session.server ?? '–'}.`;
-        const panel = el('section', 'panel', [
+        const panel = el('section', 'panel menu-panel', [
             this.head('Server'),
             el('p', 'lead', lead),
             list,
@@ -445,7 +445,7 @@ export class Menu {
             b.onclick = () => select(i);
             path.append(b);
         });
-        const panel = el('section', 'panel wide tour', [
+        const panel = el('section', 'panel menu-panel wide tour', [
             this.head('Inseltour', { extra: [count] }),
             el('div', 'tour-body', [
                 el('div', 'tour-list', [
@@ -589,7 +589,7 @@ export class Menu {
             }
         });
         pick(initial);
-        const panel = el('section', 'panel wide quick', [
+        const panel = el('section', 'panel menu-panel wide quick', [
             this.head('Schnellspiel', { extra: [el('span', 'lead-inline', 'Gegen Bots · 3 Hasen pro Team')] }),
             el('div', 'quick-grid', [
                 el('div', 'quick-main', [
@@ -668,7 +668,7 @@ export class Menu {
             if (e.key === 'Enter') joinLink();
         });
 
-        const panel = el('section', 'panel wide', [
+        const panel = el('section', 'panel menu-panel wide online', [
             this.head('Online 3D', {
                 extra: [
                     count,
@@ -789,7 +789,7 @@ export class Menu {
             }
         });
 
-        const panel = el('section', 'panel wide create', [
+        const panel = el('section', 'panel menu-panel wide create', [
             this.head('Eigene Partie'),
             el('div', 'create-grid', [
                 el('div', 'create-left', [feature, el('div', 'tile', [el('h3', 'tile-head', [icon('globe-map'), document.createTextNode('Insel wählen')]), grid])]),
@@ -860,7 +860,7 @@ export class Menu {
         const table = el('table', 'table');
         table.innerHTML = '<thead><tr><th>#</th><th>Spieler</th><th class="hide-sm">Team</th><th class="num">Spiele</th><th class="num">Siege</th><th class="num hide-sm">Quote</th><th class="num">K.O.</th><th class="num hide-sm">Schaden</th></tr></thead>';
         table.append(tbody);
-        const panel = el('section', 'panel wide', [
+        const panel = el('section', 'panel menu-panel wide leaderboard', [
             this.head('Rangliste', { extra: session.mode === 'online' ? [el('span', 'side-local', [icon('trophy'), '2D & 3D'])] : [] }),
             podium,
             el('div', 'toolbar', [el('div', 'search', [icon('search'), search]), ...chips]),
@@ -899,10 +899,11 @@ export class Menu {
             tr.append(td);
             tbody.append(tr);
         }
+        const headers = tbody.closest('table').tHead.rows[0].cells;
         for (const r of items) {
             const sw = el('span', 'swatch');
             sw.style.setProperty('--c', r.teamColor);
-            tbody.append(el('tr', r.playerId === me ? 'is-me' : null, [
+            const row = el('tr', r.playerId === me ? 'is-me' : null, [
                 el('td', 'rank', String(r.rank)),
                 el('td', null, el('div', 'playercell', [portrait(r, { size: 34, level: r.level }), el('span', null, r.displayName)])),
                 el('td', 'hide-sm', el('div', 'teamcell', [sw, el('span', null, r.teamName)])),
@@ -911,7 +912,10 @@ export class Menu {
                 el('td', 'num hide-sm', `${r.winRate} %`),
                 el('td', 'num', String(r.kills)),
                 el('td', 'num hide-sm', String(r.damageDealt)),
-            ]));
+            ]);
+            // In the compact layout each statistic carries its own column heading.
+            for (const cell of row.querySelectorAll('.num')) cell.dataset.label = headers[cell.cellIndex].textContent;
+            tbody.append(row);
         }
         const pages = Math.max(1, Math.ceil((data.matching ?? 0) / 50));
         pager.replaceChildren();
@@ -1015,7 +1019,7 @@ export class Menu {
             foot.append(el('span', 'spacer'), b);
         }
         const wide = tab === 'profile' || tab === 'wardrobe';
-        const panel = el('section', `panel${wide ? ' wide' : ''}`, [this.head(tab === 'wardrobe' ? 'Kleiderschrank' : 'Profil'), tabRow, body, foot]);
+        const panel = el('section', `panel menu-panel profile${wide ? ' wide' : ''}`, [this.head(tab === 'wardrobe' ? 'Kleiderschrank' : 'Profil'), tabRow, body, foot]);
         this.openPanel('profile', panel);
         if (tab === 'wardrobe') this.preview?.start?.();
     }
@@ -1214,7 +1218,7 @@ export class Menu {
             el('h4', null, [icon('info'), document.createTextNode('So läuft eine Runde')]),
             el('p', null, 'Das letzte Team mit Hasen gewinnt. Die Teams wechseln sich ab. Nach deinem Schuss hast du drei Sekunden, um in Deckung zu hoppeln. Wer ins Wasser fällt, ist raus.'),
         ]);
-        const panel = el('section', 'panel wide', [
+        const panel = el('section', 'panel menu-panel wide', [
             this.head('Anleitung'),
             el('div', 'grid2', [el('div', 'stack', [rules,
                 el('div', 'card', [
@@ -1237,7 +1241,7 @@ export class Menu {
         for (const [k, v] of [['Version', session.version], ['Grafik', 'three.js (MIT)'], ['Echtzeit', 'ASP.NET Core SignalR'], ['Schriften', 'Lilita One, Nunito (SIL OFL)'], ['Idee', 'Rundenbasierte Artillerie mit Hasen']]) {
             dl.append(el('dt', null, k), el('dd', null, v));
         }
-        const panel = el('section', 'panel narrow about', [
+        const panel = el('section', 'panel menu-panel narrow about', [
             this.head('Über das Spiel'),
             el('div', 'row', [mark, el('div', null, [el('h3', 'h3', 'BunnyWarfare'), el('p', 'muted', 'Karotten werfen, Rüben rollen lassen und die letzte trockene Insel für dein Team erobern.')])]),
             dl,
