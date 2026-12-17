@@ -380,17 +380,21 @@ export class Classic {
             dialog.append(el('p', null, 'Runde ' + room.round + ' · ' + room.spectators + ' Zuschauer · Die Zeit läuft weiter.'),
                 el('div', 'side-actions', [leave,
                     game.teams[game.mine]?.hp > 0 && button('Aufgeben', { onClick: () => this.overlay('surrender') }), resume]),
-                button('Einladungslink kopieren', { className: 'btn ghost', iconName: 'link', onClick: async () => {
-                    const ok = await copyText(online.inviteUrl());
-                    toast(ok ? 'Einladungslink kopiert.' : 'Kopiere den Link aus der Adresszeile.', ok ? 'success' : 'info');
-                } }));
+                el('div', 'side-actions', [
+                    button('Hilfe', { className: 'btn ghost', iconName: 'help-circle', onClick: () => this.overlay('help') }),
+                    button('Einladungslink kopieren', { className: 'btn ghost', iconName: 'link', onClick: async () => {
+                        const ok = await copyText(online.inviteUrl());
+                        toast(ok ? 'Einladungslink kopiert.' : 'Kopiere den Link aus der Adresszeile.', ok ? 'success' : 'info');
+                    } }),
+                ]));
         } else {
             headline('Pause', 'pause');
             dialog.append(el('div', 'side-actions', [leave, setup, resume]),
                 button('Steuerung & Hilfe', { className: 'btn ghost', iconName: 'help-circle', onClick: () => this.overlay('help') }));
         }
         this.shade.replaceChildren(dialog);
-        this.shade.querySelector('.primary, button')?.focus({ preventScroll: true });
+        const focus = this.shade.querySelector('.primary') ?? this.shade.querySelector('button');
+        focus?.focus({ preventScroll: true });
     }
 
     resume() {

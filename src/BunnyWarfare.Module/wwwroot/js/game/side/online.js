@@ -90,6 +90,7 @@ class SideOnline {
             banner(null);
             this.ready = true;
             if (this.room) await this.join(this.room.token);
+            else if (this.menu.panel === 'side-connect') this.browse();
             else await this.refresh();
         });
         this.ready = true;
@@ -204,7 +205,9 @@ class SideOnline {
 
     chat(text) { return this.call('Chat', text); }
     chatPanel() { return lobbyChat(this, 'Spielchat'); }
-    input(...args) { this.transport.send('Input', ...args); }
+    input(...args) {
+        if (this.ready && !this.pending && this.room?.status === 'running') this.transport.send('Input', ...args);
+    }
 
     inviteUrl() {
         const url = new URL(BASE, api.isApp ? session.server : location.origin);

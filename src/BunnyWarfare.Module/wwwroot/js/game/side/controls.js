@@ -145,7 +145,10 @@ export class Controls {
     }
 
     dispose() {
-        this.clear();
+        // The game is already gone. Sending "clear" here can reach the next round
+        // or a connection that has just left the room.
         this.events.abort();
+        this.held.clear();
+        this.drag = null;
     }
 }

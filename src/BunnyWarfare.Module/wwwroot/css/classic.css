@@ -1,4 +1,4 @@
-/* Local 2D game. Title entry and island picker */
+/* Klassik 2D. Title entry and island picker */
 .classic-tag { color: #a7fff0; }
 @media (min-aspect-ratio: 1/1) {
     #menu .title-column { gap: clamp(10px, 1.8dvh, 26px); }
@@ -314,7 +314,7 @@
 }
 .side-network .sr-chat[hidden] { display: none; }
 .side-network .sr-chat .sr-log { min-height: 0; touch-action: pan-y; }
-.side-network .sr-chat h3 button { margin-left: auto; width: 30px; height: 30px; }
+.side-network .sr-chat h3 button { margin-left: auto; width: 30px; height: 30px; padding: 0; }
 .side-network .sr-chat h3 button .ico { color: var(--ink); }
 .side-tool.unread { position: relative; }
 .side-tool.unread::after {
