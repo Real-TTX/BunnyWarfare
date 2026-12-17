@@ -9,8 +9,8 @@ BunnyWarfare ist ein Spiel von **[MatGame](https://github.com/Real-TTX/MatGame)*
 die Anmeldung der Apps, das Portal und die Administration; BunnyWarfare steckt als Plugin darin.
 
 - **Klassik 2D** – In der Seitenansicht springen die Hasen über Schluchten und graben Krater und Tunnel in den Boden. Auf sechs Karten treten bis zu vier Teams an. Spiele am selben Gerät oder online, mit Freunden oder gegen Bots.
-- **3D-Arenen** – Im Neonviertel wechselst du über Stege von Dach zu Dach. Im Stahlwerk führen acht Rampen zum Ofenring. In der Rotsteinschlucht gibt es zwei Brücken und Terrassen als Deckung. Wähle im Schnellspiel oder unter „Eigene Partie“ den Filter „Arenen“.
-- **Welttour** – Zehn Etappen führen vom Möhrchen-Atoll bis zum Finale im Stahlwerk. Jeder Sieg öffnet die nächste Karte. Wer schneller gewinnt, holt bis zu drei Sterne pro Etappe. Die Bestleistung bleibt pro Spieler und Server auf diesem Gerät.
+- **18 Karten in 3D** – Neben zwölf Inseln gibt es sechs Arenen. Kämpfe auf den Zinnen von Burg Zottelstein, entere beim Korsarenduell das andere Schiff oder nutze die geringe Schwerkraft auf der Raumstation Nova. Auch das Neonviertel, das Stahlwerk und die Rotsteinschlucht findest du im Schnellspiel und unter „Eigene Partie“ über den Filter „Arenen“.
+- **Welttour** – 13 Etappen führen vom Möhrchen-Atoll bis zum Finale im Orbit auf der Raumstation Nova. Jeder Sieg öffnet die nächste Karte. Wer schneller gewinnt, holt bis zu drei Sterne pro Etappe. Die Bestleistung bleibt pro Spieler und Server auf diesem Gerät.
 - **Schnellspiel** – Such dir eine Karte aus, dreh sie in der 3D-Vorschau und wähle Gegner und Kistenhäufigkeit. Gegen reine Bot-Teams hast du den ersten Zug.
 - **Steuerung** – Spiele mit Maus und Tastatur oder per Touch. Die Flugbahn hilft beim Zielen, die Kartenansicht zeigt das ganze Spielfeld. Musik, Effekte, Auflösung und reduzierte Bewegung lassen sich im Hauptmenü einstellen.
 - **Outfits** – Dreh deinen Hasen im Kleiderschrank und probiere auch gesperrte Teile an. Am jeweiligen Teil siehst du, wie du es freischaltest.

@@ -112,7 +112,7 @@ the app is too old. Offline `BunnyWarfare.Local` answers the same paths with the
 | GET/PUT | `/profile` | `{ teamName, teamColor }` (offline also `displayName`) | `{ displayName, isGuest, teamName, teamColor, fur, outfit, face, frame, level, xp, xpAtLevel, xpForNext, maxLevel, stats, wardrobe[{ kind, name, items[{ key, name, unlocked, requirement, wild, level }] }], colors[] }` |
 | PUT | `/profile/look` | `{ fur, outfit, face, frame }` | the profile; `400` when an item is unknown or still locked (`field` = the kind) |
 
-The themes `City`, `Foundry` and `Canyon` use the same height field, movement rules and crater updates as the islands. For these themes `waterLevel` is the fatal drop to the street, molten steel or canyon floor. The hazard still uses the `water` event cause.
+The themes `City`, `Foundry`, `Canyon`, `Castle`, `Station` and `Fleet` use the same height field, movement rules and crater updates as the islands. The `water` event cause covers any fall to `waterLevel`, including space, streets, molten steel and the canyon floor. Use the world’s `gravity` and `maxWind` settings for each match. The default space station uses gravity 5 and no wind.
 
 Welttour creates a private match with `POST /matches`, then uses the regular lobby commands to add bots and start. In all matches with exactly one human team that team goes first. Other matches choose a random starting team. The client stores only the best star count per stage locally, keyed by server and player. This record never grants XP or server-side rewards.
 

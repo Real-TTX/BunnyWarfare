@@ -31,12 +31,18 @@ public sealed class ArenaTests
         Assert.False((await db.Worlds.SingleAsync(w => w.Name == "Meine Dächer")).IsEnabled);
         Assert.Single(await db.Worlds.Where(w => w.Theme == WorldTheme.Foundry).ToListAsync());
         Assert.Single(await db.Worlds.Where(w => w.Theme == WorldTheme.Canyon).ToListAsync());
+        Assert.Single(await db.Worlds.Where(w => w.Theme == WorldTheme.Castle).ToListAsync());
+        Assert.Single(await db.Worlds.Where(w => w.Theme == WorldTheme.Station).ToListAsync());
+        Assert.Single(await db.Worlds.Where(w => w.Theme == WorldTheme.Fleet).ToListAsync());
     }
 
     [Theory]
     [InlineData(WorldTheme.City)]
     [InlineData(WorldTheme.Foundry)]
     [InlineData(WorldTheme.Canyon)]
+    [InlineData(WorldTheme.Castle)]
+    [InlineData(WorldTheme.Station)]
+    [InlineData(WorldTheme.Fleet)]
     public void SameSettings_SameArena_WithVisibleGapsAndDestructibleCover(WorldTheme theme)
     {
         foreach (var size in new[] { GameRules.MinGridSize, Seeded(theme).GridSize, GameRules.MaxGridSize })
@@ -44,7 +50,9 @@ public sealed class ArenaTests
             var terrain = Terrain.Generate(size, 42, 8, 0.5, 1, theme);
             Assert.Equal(terrain.Heights, Terrain.Generate(size, 42, 8, 0.5, 1, theme).Heights);
             Assert.NotEqual(terrain.Heights, Terrain.Generate(size, 43, 8, 0.5, 1, theme).Heights);
-            Assert.True(terrain.HeightAt(terrain.Width / 2, terrain.Width / 2) < terrain.WaterLevel);
+            var center = terrain.HeightAt(terrain.Width / 2, terrain.Width / 2);
+            Assert.Equal(theme is WorldTheme.Castle or WorldTheme.Station, center > terrain.WaterLevel);
+            Assert.True(terrain.HeightAt(0, 0) < terrain.WaterLevel);
             Assert.InRange(terrain.Heights.Count(h => h > terrain.WaterLevel + 0.4) / (double)terrain.Heights.Length, 0.35, 0.9);
             var highest = terrain.Heights.Max();
             var peak = Array.IndexOf(terrain.Heights, highest);
@@ -121,13 +129,82 @@ public sealed class ArenaTests
         Assert.True(t.HeightAt(t.Width * 0.15, t.Width * 0.25) > t.HeightAt(t.Width * 0.55, t.Width * 0.25) + 4);
     }
 
+    [Fact]
+    public void TheCastle_ConnectsTheCourtyardToTheWallsAndAllFourTowers()
+    {
+        var t = Map(WorldTheme.Castle);
+        Walk(t, 0.17, 0.5, 0.83, 0.5);
+        Walk(t, 0.5, 0.17, 0.5, 0.83);
+        foreach (var wall in new[] { 0.17, 0.83 })
+        {
+            Walk(t, 0.17, wall, 0.83, wall);
+            Walk(t, wall, 0.17, wall, 0.83);
+        }
+
+        var tower = t.HeightAt(t.Width * 0.17, t.Width * 0.17);
+        var battlement = t.HeightAt(t.Width * 0.5, t.Width * 0.17);
+        Assert.True(tower > battlement && battlement > t.HeightAt(t.Width * 0.5, t.Width * 0.5));
+        Assert.True(t.HeightAt(t.Width * 0.5, t.Width * 0.08) < t.WaterLevel);
+    }
+
+    [Fact]
+    public void Nova_HasSixAccessiblePodsAndTwoOuterCorridorsInLowGravity()
+    {
+        var world = Seeded(WorldTheme.Station);
+        Assert.Equal(0, world.MaxWind);
+        Assert.Equal(5, world.Gravity);
+        var t = Map(WorldTheme.Station);
+        for (var i = 0; i < 6; i++)
+        {
+            var angle = i * Math.Tau / 6;
+            Walk(t, 0.5, 0.5, 0.5 + 0.33 * Math.Cos(angle), 0.5 + 0.33 * Math.Sin(angle));
+        }
+
+        foreach (var z in new[] { 0.5 - 0.33 * Math.Sqrt(3) / 2, 0.5 + 0.33 * Math.Sqrt(3) / 2 })
+        {
+            Walk(t, 0.335, z, 0.665, z);
+        }
+
+        Assert.True(t.HeightAt(t.Width * 0.5, t.Width * 0.28) < t.WaterLevel);
+    }
+
+    [Fact]
+    public void BothShips_HaveMastsWalkableSternsAndBreakableBoardingPlanks()
+    {
+        var t = Map(WorldTheme.Fleet);
+        foreach (var x in new[] { 0.215, 0.785 })
+        {
+            Walk(t, x, 0.17, x, 0.83);
+            var stern = x < 0.5 ? 0.83 : 0.17;
+            Assert.True(t.HeightAt(x * t.Width, stern * t.Width) > t.HeightAt(x * t.Width, 0.5 * t.Width));
+        }
+
+        Assert.True(t.OnMast(0.27 * t.Width, 0.5 * t.Width));
+        Assert.True(t.OnMast(0.73 * t.Width, 0.17 * t.Width));
+        Assert.True(t.HeightAt(0.27 * t.Width, 0.5 * t.Width) > t.HeightAt(0.22 * t.Width, 0.5 * t.Width) + 1);
+        foreach (var z in new[] { 0.35, 0.65 })
+        {
+            Walk(t, 0.27, z, 0.73, z);
+            var x = t.Width / 2;
+            var y = t.HeightAt(x, z * t.Width);
+            t.Crater(new V3(x, y, z * t.Width), 3.5);
+            Assert.True(t.HeightAt(x, z * t.Width) < t.WaterLevel);
+        }
+    }
+
     [Theory]
     [InlineData(WorldTheme.City, false)]
     [InlineData(WorldTheme.Foundry, false)]
     [InlineData(WorldTheme.Canyon, false)]
+    [InlineData(WorldTheme.Castle, false)]
+    [InlineData(WorldTheme.Station, false)]
+    [InlineData(WorldTheme.Fleet, false)]
     [InlineData(WorldTheme.City, true)]
     [InlineData(WorldTheme.Foundry, true)]
     [InlineData(WorldTheme.Canyon, true)]
+    [InlineData(WorldTheme.Castle, true)]
+    [InlineData(WorldTheme.Station, true)]
+    [InlineData(WorldTheme.Fleet, true)]
     public void FullLobby_StartsWithSafeFooting_AndBotsCanFire(WorldTheme theme, bool smallestCustomMap)
     {
         var world = Seeded(theme);
@@ -155,6 +232,7 @@ public sealed class ArenaTests
             var p = b.Position;
             Assert.True(game.Terrain.HasFooting(p.X, p.Y, p.Z));
             Assert.True(p.Y > game.Terrain.WaterLevel + 0.4);
+            Assert.False(theme == WorldTheme.Fleet && game.Terrain.OnMast(p.X, p.Z));
             Assert.DoesNotContain(game.Bunnies, other => other != b && p.DistanceTo(other.Position) < 2 * Simulation.BunnyRadius);
         });
         var team = game.Teams.First(t => t.IsBot);
@@ -177,5 +255,6 @@ public sealed class ArenaTests
         var spot = Crates.FindSpot(game);
         Assert.NotNull(spot);
         Assert.True(spot.Value.Y >= game.Terrain.WaterLevel + 0.3);
+        Assert.False(theme == WorldTheme.Fleet && game.Terrain.OnMast(spot.Value.X, spot.Value.Z));
     }
 }

@@ -26,7 +26,7 @@ public sealed class BunnyWarfareModule : IGameModule
     public GameInfo Info { get; } = new(
         Id,
         "BunnyWarfare",
-        "Hasenduelle in 2D und 3D. Spielt an einem Gerät, kämpft online oder holt euch 30 Sterne auf der Welttour.",
+        "Hasenduelle in 2D und 3D. Spielt an einem Gerät, kämpft online oder holt euch 39 Sterne auf der Welttour.",
         AppInfo.Version,
         Protocol,
         MinClient: null,

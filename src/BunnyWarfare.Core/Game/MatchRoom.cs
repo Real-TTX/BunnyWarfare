@@ -337,7 +337,12 @@ public sealed class MatchRoom
 
             // A flat sample can still be on the very edge of a roof or above a
             // furnace channel. Leave space for the bunny's first step on all sides.
-            if (game.Theme is WorldTheme.City or WorldTheme.Foundry or WorldTheme.Canyon && !terrain.HasFooting(x, y, z))
+            if (Terrain.IsArena(game.Theme) && !terrain.HasFooting(x, y, z))
+            {
+                continue;
+            }
+
+            if (game.Theme == WorldTheme.Fleet && terrain.OnMast(x, z))
             {
                 continue;
             }

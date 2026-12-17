@@ -4,7 +4,7 @@ import { $, el, icon, button, segmented, field, toast, themeName, LEVEL_NAMES } 
 import { startScreen, applySettings } from './title.js';
 import { startOnline, onlineSignIn, backToAuth } from './side/online.js';
 import { classicSetup } from './side/play.js';
-import { itinerary, tourProgress, totalStars } from './tour.js';
+import { itinerary, tourProgress, totalStars, stageCount } from './tour.js';
 import { bunnyAvatar, weaponIcon } from './icons.js';
 import { api, session, worlds, ApiError, status } from './api.js';
 import { mapCanvasByName } from './maps.js';
@@ -528,9 +528,10 @@ export class Menu {
                 ]),
             ]);
         }
-        const hints = [isVenue(w.theme) ? themeName(w.theme) : null,
+        const type = themeName(w.theme);
+        const hints = [isVenue(w.theme) && !w.name.startsWith(type) ? type : null,
             w.gravity < 6 ? 'Niedrige Schwerkraft' : null,
-            w.maxWind >= 4 ? 'Starker Wind' : w.maxWind <= 1.5 ? 'Kaum Wind' : null,
+            w.maxWind === 0 ? 'Windstill' : w.maxWind >= 4 ? 'Starker Wind' : w.maxWind <= 1.5 ? 'Kaum Wind' : null,
             w.theme === 'Volcano' ? 'Lava' : null].filter(Boolean);
         return el('div', 'feature', [
             this.islandView(w),
@@ -571,10 +572,13 @@ export class Menu {
             }
             feature.replaceChildren(this.featureOf(w));
         };
-        const arenas = list.filter(w => isVenue(w.theme));
+        // Server ids and names vary. Surface one of each new theme first, even
+        // when a server also offers several custom variants of the same map.
+        const featured = ['Castle', 'Station', 'Fleet'].map(theme => list.find(w => w.theme === theme)).filter(Boolean);
+        const arenas = [...featured, ...list.filter(w => isVenue(w.theme) && !featured.includes(w))];
         const islands = list.filter(w => !isVenue(w.theme));
         const ordered = [initial, ...arenas.filter(w => w !== initial)];
-        if (quick) ordered.push(null);
+        if (quick) ordered.splice(1 + featured.length, 0, null);
         ordered.push(...islands.filter(w => w !== initial));
         for (const w of ordered) grid.append(this.worldCard(w, pick));
         pick(initial);
@@ -795,7 +799,7 @@ export class Menu {
             isPublic: session.mode === 'online',
             crateRate: 2,
         };
-        const initial = list.find(w => w.name === this.app.showcase.worldName) ?? list[0];
+        const initial = list.find(w => w.name === this.app.showcase.worldName) ?? list.find(w => w.theme === 'Castle') ?? list[0];
         const { feature, picker } = this.mapPicker(list, choice, initial);
 
         const name = field('Name', { value: choice.name, maxLength: 60 });
@@ -1243,14 +1247,14 @@ export class Menu {
         const cards = el('div', 'guide', weapons.map(([kind, name, text, iconName]) => el('div', 'card', [el('h4', null, [weaponIcon(kind, iconName ?? ''), document.createTextNode(name)]), el('p', null, text)])));
         const rules = el('div', 'card', [
             el('h4', null, [icon('info'), document.createTextNode('So läuft eine Runde')]),
-            el('p', null, 'Das letzte Team mit Hasen gewinnt. Nach jedem Schuss hast du drei Sekunden für den Rückzug. Wer ins Wasser, in die Schmelze oder in den Abgrund fällt, scheidet aus. In der Stadt ist die Straße tabu.'),
+            el('p', null, 'Das letzte Team mit Hasen gewinnt. Nach jedem Schuss hast du drei Sekunden für den Rückzug. Wer ins Wasser, in die Schmelze, in den Abgrund oder ins All fällt, scheidet aus. In der Stadt ist die Straße tabu.'),
         ]);
         const panel = el('section', 'panel menu-panel wide', [
             this.head('Anleitung'),
             el('div', 'grid2', [el('div', 'stack', [rules,
                 el('div', 'card', [
                     el('h4', null, [icon('compass'), 'Welttour']),
-                    el('p', null, 'Vom Möhrchen-Atoll bis ins Stahlwerk warten zehn Etappen. Ein Sieg bringt einen Stern und öffnet die nächste Karte. Für den zweiten und dritten Stern zählt die Anzahl der Züge aller Teams.'),
+                    el('p', null, `Die Welttour führt dich in ${stageCount} Etappen vom Möhrchen-Atoll bis zur Raumstation Nova. Ein Sieg bringt einen Stern und öffnet die nächste Karte. Für den zweiten und dritten Stern zählt die Anzahl der Züge aller Teams.`),
                 ]),
                 el('h3', 'h3', [icon('gamepad'), document.createTextNode('Steuerung')]), el('div', 'card', keys)]),
                 el('div', 'stack', [el('h3', 'h3', [icon('carrot'), document.createTextNode('Waffen')]), cards])]),

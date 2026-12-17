@@ -17,6 +17,7 @@ const VERSION = 'v3';
 // These photographs come from render() below. The terrain is the key, since a custom
 // server can rename any island, replace it, or use a completely different set of ids.
 const bundled = new Set([
+    'Castle-1lrsalv', 'Station-flv7w', 'Fleet-1u29x6m',
     'City-1y0vm3h', 'Foundry-e77vpu', 'Canyon-118ngaw',
     'Autumn-9jfd0y', 'Desert-14ahean', 'Desert-w049hr', 'Jungle-u0kao6',
     'Meadow-1oinlc3', 'Meadow-1wo4jif', 'Moon-1vtrdiv', 'Moon-dhshhx',
@@ -67,9 +68,14 @@ function render(dto) {
         const arena = isVenue(dto.world.theme);
         rig.pitch = arena ? 0.61 : 0.54;
         rig.distance = Math.max(20, w * (arena ? .94 : .76));
+        // Show the four towers, the six spokes or both broadsides.
+        if (dto.world.theme === 'Castle') Object.assign(rig, { yaw: Math.PI - .56, pitch: .63, distance: w * 1.18 });
+        if (dto.world.theme === 'Station') Object.assign(rig, { yaw: Math.PI - .24, pitch: .66, distance: w * 1.01 });
+        if (dto.world.theme === 'Fleet') Object.assign(rig, { yaw: Math.PI + .47, pitch: .59, distance: w * 1.11 });
         rig.maxDistance = 200;
         const level = dto.world.waterLevel;
-        rig.focus(new THREE.Vector3(w / 2, level + (arena ? (world.data.top - level) * .5 : 1.45), w / 2), true);
+        const height = dto.world.theme === 'Castle' ? .19 : .5;
+        rig.focus(new THREE.Vector3(w / 2, level + (arena ? (world.data.top - level) * height : 1.45), w / 2), true);
         // let the plants, the water and the bunnies settle into a pose
         for (let i = 0; i < 8; i++) {
             world.update(1 / 30, 4 + i / 30);

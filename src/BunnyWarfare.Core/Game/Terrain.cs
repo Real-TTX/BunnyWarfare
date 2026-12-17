@@ -146,7 +146,7 @@ public sealed partial class Terrain
         List<Landmark>? landmarks = null)
     {
         var rough = Math.Clamp(roughness, 0, 1);
-        if (theme is Data.WorldTheme.City or Data.WorldTheme.Foundry or Data.WorldTheme.Canyon)
+        if (IsArena(theme))
         {
             return GenerateArena(size, seed, hillHeight, rough, waterLevel, theme);
         }

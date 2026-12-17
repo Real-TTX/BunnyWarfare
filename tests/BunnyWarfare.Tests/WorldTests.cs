@@ -12,7 +12,7 @@ public sealed class WorldTests
 
     public static TheoryData<string> SeededIslands() => Names(AllSeeded().Where(IsIsland));
 
-    private static bool IsIsland(World world) => world.Theme is not (WorldTheme.City or WorldTheme.Foundry or WorldTheme.Canyon);
+    private static bool IsIsland(World world) => !Terrain.IsArena(world.Theme);
 
     private static TheoryData<string> Names(IEnumerable<World> worlds)
     {

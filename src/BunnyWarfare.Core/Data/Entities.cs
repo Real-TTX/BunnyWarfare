@@ -82,6 +82,9 @@ public enum WorldTheme : short
     City = 7,
     Foundry = 8,
     Canyon = 9,
+    Castle = 10,
+    Station = 11,
+    Fleet = 12,
 }
 
 /// <summary>A battlefield generated from a seed and a few parameters.</summary>

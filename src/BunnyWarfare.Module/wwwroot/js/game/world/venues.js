@@ -3,8 +3,11 @@
 // outside the playing surface is decorative and has no collision.
 import * as THREE from 'three';
 import { GLSL_NOISE, disposeTree, seeded } from './util.js';
+import { castle, fleet, moat, sea } from './kingdom.js';
+import { station, nebula } from './orbit.js';
 
 const floorStyle = {
+    Castle: moat, Fleet: sea, Station: nebula,
     City: /* glsl */ `
         // Streets every quarter of the grid, with crossings and double amber lines.
         vec2 d = abs(mod(p + 6., 12.) - 6.);
@@ -56,7 +59,7 @@ function floor(theme, clock) {
     const geometry = new THREE.PlaneGeometry(480, 480).rotateX(-Math.PI / 2);
     const material = new THREE.ShaderMaterial({
         uniforms: { ...THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), uTime: clock },
-        fog: true,
+        fog: theme !== 'Station',
         toneMapped: false,
         vertexShader: /* glsl */ `
             #include <fog_pars_vertex>
@@ -82,6 +85,9 @@ function floor(theme, clock) {
             }`,
     });
     const plane = new THREE.Mesh(geometry, material);
+    // Space has real depth. The station's material clips the terrain below
+    // the lethal level, so we can see the planet and stars underneath it.
+    if (theme === 'Station') plane.position.y = -62;
     plane.name = 'hazard';
     return plane;
 }
@@ -91,7 +97,7 @@ function floor(theme, clock) {
 const cube = new THREE.BoxGeometry().toNonIndexed();
 const drum = new THREE.CylinderGeometry(.5, .5, 1, 10).toNonIndexed();
 const boulder = new THREE.DodecahedronGeometry(.5);
-const transform = new THREE.Matrix4(), normal = new THREE.Matrix3();
+const transform = new THREE.Matrix4(), normal = new THREE.Matrix3(), sideMatrix = new THREE.Matrix4();
 const point = new THREE.Vector3(), face = new THREE.Vector3(), tint = new THREE.Color();
 
 class SetPieces {
@@ -106,7 +112,7 @@ class SetPieces {
     put(shape, color, x, y, z, w, h, d, tilt = 0, lights = 0) {
         transform.makeRotationZ(tilt).scale(point.set(w, h, d)).setPosition(x, y, z);
         const turn = this.side;
-        if (turn) transform.premultiply(new THREE.Matrix4().makeRotationY(turn));
+        if (turn) transform.premultiply(sideMatrix.makeRotationY(turn));
         normal.getNormalMatrix(transform);
         const { position, normal: normals } = shape.attributes;
         const glow = typeof color === 'string';
@@ -122,6 +128,8 @@ class SetPieces {
         }
     }
 
+    // A separate batch for a moving prop such as an orbiting satellite.
+    fork() { return new SetPieces(); }
     box(...args) { this.put(cube, ...args); }
     tank(...args) { this.put(drum, ...args); }
     rock(...args) { this.put(boulder, ...args); }
@@ -474,7 +482,7 @@ function canyon(set, random, add) {
     });
 }
 
-const build = { City: city, Foundry: foundry, Canyon: canyon };
+const build = { City: city, Foundry: foundry, Canyon: canyon, Castle: castle, Fleet: fleet, Station: station };
 
 export class Venue {
     constructor(data, theme, seed) {
@@ -491,7 +499,7 @@ export class Venue {
         add(floor(theme, this.clock));
         const set = new SetPieces();
         build[theme](set, seeded(seed), add, this.clock);
-        add(set.mesh(true, theme === 'City'));
+        add(set.mesh(theme !== 'Station', theme === 'City'));
         this.update(0, 0);
     }
 

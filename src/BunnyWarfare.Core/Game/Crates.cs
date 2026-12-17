@@ -70,6 +70,11 @@ public static class Crates
                 continue;
             }
 
+            if (game.Theme == WorldTheme.Fleet && terrain.OnMast(x, z))
+            {
+                continue;
+            }
+
             var spot = new V3(x, y, z);
             if (game.Bunnies.Any(b => b.Alive && Flat(b.Position, spot) < 2.5) || game.Crates.Any(c => Flat(c.Position, spot) < 2.5))
             {

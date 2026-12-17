@@ -4,6 +4,9 @@ namespace BunnyWarfare.Game;
 
 public sealed partial class Terrain
 {
+    internal static bool IsArena(WorldTheme theme) => theme is WorldTheme.City or WorldTheme.Foundry or WorldTheme.Canyon
+        or WorldTheme.Castle or WorldTheme.Station or WorldTheme.Fleet;
+
     // Work in fractions of the map so the layout is recognisable at any admin grid size.
     // Walkways are ordinary height samples. A shot can cut a route, and the same crater
     // that the server uses for movement and projectiles also opens the gap in the browser.
@@ -16,6 +19,9 @@ public sealed partial class Terrain
             WorldTheme.City => Rooftops(seed, width, height, rough),
             WorldTheme.Foundry => Steelworks(seed, width, height, rough),
             WorldTheme.Canyon => Gorge(seed, width, height, rough),
+            WorldTheme.Castle => Castle(seed, width, height, rough),
+            WorldTheme.Station => Station(seed, width, height, rough),
+            WorldTheme.Fleet => Fleet(seed, width, height, rough),
             _ => throw new ArgumentOutOfRangeException(nameof(theme)),
         };
         for (var z = 0; z < size; z++)
@@ -170,6 +176,142 @@ public sealed partial class Terrain
             var towerZ = (x < 0.5 ? 1 - z : z) - 0.35;
             var radius = Math.Sqrt(towerX * towerX + towerZ * towerZ) + noise * rough * 0.03;
             return ground + 4.2 * SmoothStep(0.051, 0.032, radius);
+        };
+    }
+
+    private static Func<double, double, double> Castle(int seed, double width, double height, double rough)
+    {
+        var rise = Math.Min(width * 0.1, Math.Min((height - DeckClearance) * 2 / 3, height * (0.35 + rough * 0.3)));
+        var towerRise = Math.Min(width * 0.07, Math.Min(height - DeckClearance - rise, height * 0.25));
+        var wall = height - towerRise;
+        var court = wall - rise;
+        var stoneHeight = 1.2 + 0.7 * Lattice(seed, 1, 0);
+        return (x, z) =>
+        {
+            // Fold about both axes and the diagonal to build all four sides alike.
+            var dx = Math.Abs(x - 0.5);
+            var dz = Math.Abs(z - 0.5);
+            var outer = Math.Max(dx, dz);
+            var inner = Math.Min(dx, dz);
+            var tx = outer - 0.33;
+            var tz = inner - 0.33;
+            var radius = Math.Sqrt(tx * tx + tz * tz);
+            if (radius <= 0.11)
+            {
+                // Twelve merlons per tower with the two entrances kept clear.
+                var entrance = tz < 0 && Math.Abs(tx) < 0.035;
+                var merlon = radius > 0.084 && !entrance && Math.Cos(12 * Math.Atan2(tz, tx)) > 0;
+                return height + (merlon ? 1.4 : 0);
+            }
+
+            if (outer > 0.385)
+            {
+                return BelowDeck;
+            }
+
+            if (outer >= 0.275)
+            {
+                var ramp = Math.Clamp((inner - 0.145) / 0.075, 0, 1);
+                var merlon = outer > 0.357 && Math.Cos(inner * Math.Tau / 0.067) > 0;
+                return wall + towerRise * ramp + (merlon ? 1.3 : 0);
+            }
+
+            // One sloping approach to the wall on each side of the courtyard.
+            if (inner < 0.045)
+            {
+                return court + rise * SmoothStep(0.155, 0.275, outer);
+            }
+
+            var stone = Math.Abs(dx - 0.105) < 0.035 && Math.Abs(dz - 0.105) < 0.035;
+            return court + (stone ? stoneHeight : 0);
+        };
+    }
+
+    private static Func<double, double, double> Station(int seed, double width, double height, double rough)
+    {
+        const double orbit = 0.33, hub = 0.165, pod = 0.13;
+        var sin60 = Math.Sqrt(3) / 2;
+        var drop = Math.Min(width * (orbit - hub - pod), Math.Min(height - DeckClearance, height * (0.22 + rough * 0.4)));
+        var shield = 1.1 + 0.7 * Lattice(seed, 0, 1);
+        return (x, z) =>
+        {
+            var dx = Math.Abs(x - 0.5);
+            var dz = Math.Abs(z - 0.5);
+            if (dx * dx + dz * dz <= hub * hub)
+            {
+                // Gaps between the six blast shields line up with the radial passages.
+                var lateral = Math.Min(dz, Math.Abs(dx * sin60 - dz * 0.5));
+                var radius = Math.Sqrt(dx * dx + dz * dz);
+                return height + (radius is > 0.092 and < 0.131 && lateral > 0.037 ? shield : 0);
+            }
+
+            // Project onto the nearest spoke. The diagonal modules are one level
+            // higher than the two ends of the east-west docking axis.
+            var diagonal = dz * sin60 > dx * 0.5;
+            var along = diagonal ? dx * 0.5 + dz * sin60 : dx;
+            var across = diagonal ? dx * sin60 - dz * 0.5 : dz;
+            var deck = height - (diagonal ? drop / 2 : drop);
+            var offset = along - orbit;
+            if (offset * offset + across * across <= pod * pod)
+            {
+                var housing = Math.Abs(offset) < 0.028 && Math.Abs(across - 0.07) < 0.026;
+                return deck + (housing ? shield : 0);
+            }
+
+            if (Math.Abs(across) <= 0.03 && along < orbit)
+            {
+                return double.Lerp(height, deck, Math.Clamp((along - hub) / (orbit - pod - hub), 0, 1));
+            }
+
+            // Two outer corridors bypass the central hub.
+            return dx < orbit / 2 && Math.Abs(dz - orbit * sin60) <= 0.03 ? height - drop / 2 : BelowDeck;
+        };
+    }
+
+    private static (double Across, double Along) ShipCoordinates(double x, double z)
+        => x < 0.5 ? (x - 0.27, z) : (0.73 - x, 1 - z);
+
+    private static double MastBase(double across, double along)
+    {
+        if (across * across + (along - 0.5) * (along - 0.5) <= 0.034 * 0.034)
+        {
+            return 1.5;
+        }
+
+        return across * across + (along - 0.83) * (along - 0.83) <= 0.028 * 0.028 ? 1.1 : 0;
+    }
+
+    internal bool OnMast(double x, double z)
+    {
+        var (across, along) = ShipCoordinates(x / Width, z / Width);
+        return MastBase(across, along) > 0;
+    }
+
+    private static Func<double, double, double> Fleet(int seed, double width, double height, double rough)
+    {
+        var rise = Math.Min(width * 0.1, Math.Min(height - DeckClearance, height * (0.3 + rough * 0.3)));
+        var cargo = 1.1 + 0.6 * Lattice(seed, 0, 1);
+        return (x, z) =>
+        {
+            // Both ships share the same bow-to-stern profile, rotated 180 degrees.
+            var (across, along) = ShipCoordinates(x, z);
+            if (along is < 0.055 or > 0.945)
+            {
+                return BelowDeck;
+            }
+
+            var bow = Math.Clamp((along - 0.055) / 0.215, 0, 1);
+            var stern = Math.Max(0, (along - 0.8) / 0.145);
+            var halfWidth = 0.14 * bow * (1.82 - 0.82 * bow) - 0.045 * stern * stern;
+            if (Math.Abs(across) > halfWidth)
+            {
+                var plank = across > 0 && Math.Abs(Math.Abs(along - 0.5) - 0.15) <= 0.0275;
+                return plank ? height - rise : BelowDeck;
+            }
+
+            var deck = height - rise * (1 - SmoothStep(0.69, 0.8, along));
+            var stack = Math.Abs(Math.Abs(across) - 0.091) < 0.022 && Math.Abs(along - (across > 0 ? 0.43 : 0.57)) < 0.034;
+            return deck + (stack ? cargo : MastBase(across, along));
         };
     }
 }

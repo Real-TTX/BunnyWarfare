@@ -45,7 +45,7 @@ public sealed class LocalGameTests : IAsyncLifetime
     public async Task TheWorlds_AreTheSeededOnes_WithTerrainAndShowcase()
     {
         var worlds = await Get("/worlds");
-        Assert.True(worlds.GetArrayLength() >= 15);
+        Assert.True(worlds.GetArrayLength() >= 18);
         var first = worlds[0];
         Assert.Equal("Möhrenwiese", first.GetProperty("name").GetString());
         var terrain = await Get($"/worlds/{first.GetProperty("id").GetInt64()}/terrain");
@@ -59,6 +59,9 @@ public sealed class LocalGameTests : IAsyncLifetime
     [InlineData(13, "City")]
     [InlineData(14, "Foundry")]
     [InlineData(15, "Canyon")]
+    [InlineData(16, "Castle")]
+    [InlineData(17, "Station")]
+    [InlineData(18, "Fleet")]
     public async Task ArenaPreview_MatchesTheQuickMatch(int id, string theme)
     {
         var preview = await Get($"/worlds/{id}/terrain");

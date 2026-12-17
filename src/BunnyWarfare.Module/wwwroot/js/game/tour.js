@@ -20,20 +20,28 @@ const stages = [
         hint: 'Schau in der Vogelperspektive nach den Stegen. Ein Treffer neben dem Gegner kann ihn vom Dach auf die Straße schleudern.' },
     { theme: 'Canyon', mapName: 'Rotsteinschlucht', name: 'Duell am Abgrund', bots: 1, level: 'Hard', size: 3, hp: 100, time: 40, crates: 2, par: 17,
         hint: 'Nutze die Terrassen als Deckung. Beachte den Wind, wenn du über die Schlucht schießt.' },
-    { theme: 'Foundry', mapName: 'Stahlwerk', name: 'Finale am Hochofen', bots: 2, level: 'Hard', size: 2, hp: 100, time: 35, crates: 2, par: 21,
+    { theme: 'Foundry', mapName: 'Stahlwerk', name: 'Am Hochofen', bots: 2, level: 'Hard', size: 2, hp: 100, time: 35, crates: 2, par: 21,
         hint: 'Auf den schmalen Stegen reicht ein kleiner Krater. Spreng deinen Gegnern den Boden unter den Pfoten weg.' },
+    { theme: 'Castle', mapName: 'Burg Zottelstein', name: 'Sturm auf die Zinnen', bots: 2, level: 'Hard', size: 2, hp: 100, time: 40, crates: 3, par: 22,
+        hint: 'Über die Rampen kommst du vom Hof auf die Mauer. Schieß von oben und zieh dich nach dem Schuss hinter die Zinnen zurück.' },
+    { theme: 'Fleet', mapName: 'Korsarenduell', name: 'Klar zum Entern', bots: 1, level: 'Hard', size: 3, hp: 100, time: 35, crates: 1, par: 16,
+        hint: 'Zwei Planken verbinden die Schiffe. Achte beim Schuss über die Reling auf den Wind oder rolle eine Rübe über das Deck.' },
+    { theme: 'Station', mapName: 'Raumstation Nova', name: 'Finale im Orbit', bots: 2, level: 'Hard', size: 2, hp: 100, time: 35, crates: 2, par: 19,
+        hint: 'Hier gibt es keinen Wind und nur halb so viel Schwerkraft. Schieß mit wenig Kraft und halte Abstand zum Rand der Module.' },
 ];
 
-export const totalStars = stages.length * 3;
+export const stageCount = stages.length;
+export const totalStars = stageCount * 3;
 
 /** On custom servers prefer the original map, then the same theme, then another playable map. */
 export function itinerary(worlds, maxTeams) {
     if (!worlds.length) return [];
     return stages.map((stage, index) => {
-        const { mapName, theme, name, size, hp, time, crates, par, level } = stage;
+        const { mapName, theme, size, hp, time, crates, par, level } = stage;
         const world = worlds.find(w => w.name === mapName && w.theme === theme) ??
             worlds.find(w => w.theme === theme) ?? worlds[index % worlds.length];
         const bots = Math.min(stage.bots, maxTeams - 1);
+        const name = world.theme === theme ? stage.name : bots === 1 ? 'Duell' : 'Teamgefecht';
         const limit = Math.ceil(par * (bots + 1) / (stage.bots + 1));
         const title = `Etappe ${index + 1} · ${world.name}`;
         return {

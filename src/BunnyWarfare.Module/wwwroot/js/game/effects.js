@@ -375,6 +375,9 @@ class Chunks {
 // ---------------------------------------------------------------- effects
 
 const GROUND = {
+    Castle: [0xb69b87, 0x7e8188, 0x77705e, 0xffe9aa],
+    Station: [0xa1b8cf, 0x383c62, 0x614f8a, 0x49efff],
+    Fleet: [0xc56b37, 0xf3ba63, 0x6a3322, 0xffda83],
     City: [0x929ab2, 0x58638d, 0x292848, 0xde7372],
     Foundry: [0x506273, 0xee7833, 0x2a2331, 0xffc744],
     Canyon: [0xe29b54, 0xbb5335, 0x9f4333, 0xffcf82],
@@ -552,7 +555,12 @@ export class Effects {
 
     splash(at) {
         const level = at.y;
-        // A crown of water or lava surges up and fans out, followed by concentric waves.
+        if (this.theme === 'Station' || this.theme === 'Moon') {
+            const colors = [0xffe9fc, 0x65fdff, 0xb799ff];
+            this.particles.emit(at, { count: 40, speed: 5, up: 1.5, colors, life: 1.25, gravity: 0, size: .093, drag: .6 });
+            this.particles.emit(at, { count: 30, speed: 3, up: 0, colors, life: .68, gravity: 0, size: .18, ring: true, drag: 1 });
+            return;
+        }
         if (this.theme === 'City' || this.theme === 'Canyon') {
             const colors = GROUND[this.theme];
             this.particles.emit(at, { count: 36, speed: 3.4, up: 5, colors, life: .88, gravity: 1, size: .13 });

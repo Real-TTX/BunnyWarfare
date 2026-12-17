@@ -136,6 +136,21 @@ public static class SeedContent
             Name = "Rotsteinschlucht", Theme = WorldTheme.Canyon, GridSize = 124, HillHeight = 10, Roughness = 0.55, WaterLevel = 0, Gravity = 9.81, MaxWind = 6, Seed = 47103,
             Description = "Zwei Felsbrücken überspannen den Abgrund. Schieß von den oberen Terrassen oder such Deckung zwischen den Felstürmen.",
         },
+        new()
+        {
+            Name = "Burg Zottelstein", Theme = WorldTheme.Castle, GridSize = 112, HillHeight = 8, Roughness = 0.5, WaterLevel = 0, Gravity = 9.81, MaxWind = 4, Seed = 47104,
+            Description = "Vier Rampen führen vom Burghof auf den Wehrgang. Schieß aus der Deckung der Zinnen und hüte dich vor dem Burggraben.",
+        },
+        new()
+        {
+            Name = "Raumstation Nova", Theme = WorldTheme.Station, GridSize = 128, HillHeight = 5, Roughness = 0.45, WaterLevel = 0, Gravity = 5, MaxWind = 0, Seed = 47105,
+            Description = "Sechs Module, schmale Stege und dazwischen das All. Bei halber Schwerkraft und Windstille fliegen deine Schüsse besonders weit.",
+        },
+        new()
+        {
+            Name = "Korsarenduell", Theme = WorldTheme.Fleet, GridSize = 104, HillHeight = 5, Roughness = 0.5, WaterLevel = 0, Gravity = 9.81, MaxWind = 6, Seed = 47106,
+            Description = "Zwei Piratenschiffe liegen längsseits. Nimm das andere Deck vom erhöhten Heck aus unter Beschuss oder entere es über die Planken.",
+        },
     ];
 
     /// <summary>Every seeded world with an id (1, 2, …) for the offline game.</summary>

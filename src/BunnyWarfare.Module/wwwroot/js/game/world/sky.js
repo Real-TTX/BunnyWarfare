@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { GLSL_NOISE, merge, paint, seeded } from './util.js';
 
 export const SKIES = {
+    Castle: { top: '#3382da', horizon: '#d8f6fb', bottom: '#97c6dc', sun: '#fffaeb', glow: '#ffeba6', fog: '#b3d5e0', clouds: true, cloud: ['#b2c4ea', '#f4f4ff', '#fffde6'] },
+    Station: { top: '#05041b', horizon: '#302364', bottom: '#08052d', sun: '#ffffff', glow: '#86daff', fog: '#21194c', clouds: false },
+    Fleet: { top: '#1684c8', horizon: '#ffe6ad', bottom: '#88d5ed', sun: '#ffefc5', glow: '#ffbb5c', fog: '#ffdaae', clouds: true, cloud: ['#efa18c', '#ffedca', '#fffce1'], cloudCount: 7 },
     City: { top: '#211d64', horizon: '#f196b3', bottom: '#61549e', sun: '#ffefbf', glow: '#ff935c', fog: '#9e83cc', clouds: true, cloud: ['#614593', '#c471a6', '#ffb7b1'], cloudCount: 6 },
     Foundry: { top: '#162039', horizon: '#c17762', bottom: '#814234', sun: '#fff2bf', glow: '#fc8442', fog: '#936a6c', clouds: true, cloud: ['#3b3046', '#775064', '#ca8061'], cloudCount: 10 },
     Canyon: { top: '#1592d8', horizon: '#ffd7a0', bottom: '#d2835a', sun: '#fffce1', glow: '#ffda87', fog: '#ffc28c', clouds: true, cloud: ['#ffbd91', '#fff1c8', '#fffde6'], cloudCount: 6 },
@@ -96,6 +99,7 @@ function starField(center, radius, count, random) {
 export class Sky {
     constructor(theme, center, radius, sunDirection, seed) {
         const style = skyOf(theme);
+        const space = theme === 'Moon' || theme === 'Station';
         this.group = new THREE.Group();
         this.radius = radius;
         this.center = center.clone();
@@ -115,7 +119,7 @@ export class Sky {
                     uSunColor: { value: new THREE.Color(style.sun) },
                     uGlow: { value: new THREE.Color(style.glow) },
                     uSun: { value: sunDirection.clone().normalize() },
-                    uMoon: { value: theme === 'Moon' ? 1 : 0 },
+                    uMoon: { value: space ? 1 : 0 },
                 },
                 vertexShader: /* glsl */ `
                     varying vec3 vDir;
@@ -175,8 +179,8 @@ export class Sky {
             this.updateClouds(0, new THREE.Vector2(1, 0.4));
         }
 
+        if (space) this.group.add(starField(center, radius * 0.9, 2600, random));
         if (theme === 'Moon') {
-            this.group.add(starField(center, radius * 0.9, 2600, random));
             const earth = earthMesh();
             earth.scale.setScalar(radius * 0.085);
             const dir = new THREE.Vector3(-0.55, 0.1, 0.72).normalize();

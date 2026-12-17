@@ -4,6 +4,9 @@ import { Sky, skyOf } from './world/sky.js';
 import { disposeTree } from './world/util.js';
 
 const THEMES = {
+    Castle: { sun: 0xffedc3, sunIntensity: 3.08, hemiSky: 0xc3ebff, hemiGround: 0xccac94, hemiIntensity: 1.65, exposure: 1.04 },
+    Station: { sun: 0xd1e8ff, sunIntensity: 2.7, hemiSky: 0xc1bdff, hemiGround: 0xff90dd, hemiIntensity: 1.26, exposure: 1.03 },
+    Fleet: { sun: 0xffe6b2, sunIntensity: 3.25, hemiSky: 0xcdeaff, hemiGround: 0xffae72, hemiIntensity: 1.65, exposure: 1.03 },
     City: { sun: 0xffc7ba, sunIntensity: 2.45, hemiSky: 0xb7caff, hemiGround: 0xad78dd, hemiIntensity: 1.65, exposure: 1.06 },
     Foundry: { sun: 0xffddbe, sunIntensity: 2.6, hemiSky: 0xd8eaff, hemiGround: 0xff6830, hemiIntensity: 1.63, exposure: 1.08 },
     Canyon: { sun: 0xffebc0, sunIntensity: 3.1, hemiSky: 0xc3ebff, hemiGround: 0xffb287, hemiIntensity: 1.62, exposure: 1.02 },
@@ -20,7 +23,8 @@ const THEMES = {
 export function themeOf(name) {
     const sky = skyOf(name);
     const light = THEMES[name] ?? THEMES.Meadow;
-    return { ...light, sky: new THREE.Color(sky.horizon).getHex(), fog: new THREE.Color(sky.fog).getHex(), stars: name === 'Moon', water: name === 'Moon' ? null : true };
+    const space = name === 'Moon' || name === 'Station';
+    return { ...light, sky: new THREE.Color(sky.horizon).getHex(), fog: new THREE.Color(sky.fog).getHex(), stars: space, water: space ? null : true };
 }
 
 /** The renderer and the parts of the scene around an island: sky, lights, fog. */
@@ -93,13 +97,16 @@ export class Stage {
         this.camera.updateProjectionMatrix();
 
         // the sun: high in the south-west, a little warmer in the desert
-        const sunDirection = themeName === 'City' ? new THREE.Vector3(-0.2, 0.29, -0.75) : themeName === 'Desert' ? new THREE.Vector3(0.55, 0.62, -0.5) : themeName === 'Moon' ? new THREE.Vector3(-0.6, 0.55, -0.45)
+        const sunDirection = themeName === 'City' ? new THREE.Vector3(-0.2, 0.29, -0.75) : themeName === 'Desert' ? new THREE.Vector3(0.55, 0.62, -0.5) : t.stars ? new THREE.Vector3(-0.6, 0.55, -0.45)
             : themeName === 'Autumn' ? new THREE.Vector3(0.6, 0.45, -0.45) : themeName === 'Volcano' ? new THREE.Vector3(-0.55, 0.42, -0.5) : new THREE.Vector3(0.55, 0.65, -0.45);
         this.sunDirection = sunDirection.normalize();
 
         this.scene.background = new THREE.Color(style.horizon);
         // A little aerial perspective across the far side of the island, full haze at the horizon.
-        this.scene.fog = new THREE.Fog(style.fog, width * 0.28, reach * (themeName === 'Moon' ? 0.78 : 0.88));
+        this.fogNear = width * .28;
+        this.fogFar = reach * (t.stars ? .78 : .88);
+        this.fogCeiling = waterLevel + width * .83;
+        this.scene.fog = new THREE.Fog(style.fog, this.fogNear, this.fogFar);
 
         this.sky = new Sky(themeName, center, Math.min(this.camera.far * 0.9, reach * 2.4), this.sunDirection, Math.round(width * 31 + waterLevel * 7));
         group.add(this.sky.group);
@@ -119,7 +126,7 @@ export class Stage {
         group.add(sun, sun.target);
         this.sun = sun;
         // a soft fill from the other side so shadows are never black
-        const fill = new THREE.DirectionalLight(themeName === 'Moon' ? 0x76adff : 0xb9dcff, themeName === 'Moon' ? 1.2 : 0.72);
+        const fill = new THREE.DirectionalLight(t.stars ? 0x76adff : 0xb9dcff, t.stars ? 1.2 : 0.72);
         fill.position.copy(center).add(new THREE.Vector3(-this.sunDirection.x, 0.26, -this.sunDirection.z).multiplyScalar(width));
         fill.target.position.copy(center);
         group.add(fill, fill.target);
@@ -127,6 +134,13 @@ export class Stage {
     }
 
     render() {
+        // In portrait, fitting the whole map can put the camera several map widths
+        // above it. Keep the extra altitude out of the atmospheric haze.
+        if (this.scene.fog) {
+            const extra = Math.max(0, this.camera.position.y - this.fogCeiling);
+            this.scene.fog.near = this.fogNear + extra;
+            this.scene.fog.far = this.fogFar + extra;
+        }
         this.renderer.render(this.scene, this.camera);
     }
 }
@@ -204,7 +218,7 @@ export class CameraRig {
         return new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
     }
 
-    update(dt, heightAt) {
+    update(dt, heightAt, player) {
         if (this.snapNext) {
             this.target.copy(this.goal);
             this.snapNext = false;
@@ -236,6 +250,20 @@ export class CameraRig {
                 const y = this.target.y + (pos.y - this.target.y) * t;
                 const need = heightAt(x, z) + 0.7 - y;
                 if (need > 0) lift = Math.max(lift, need / t);
+            }
+            // The arc is framed several metres ahead. A rampart behind the
+            // player can clear that ray while still hiding the character.
+            if (player) {
+                const steps = Math.min(180, Math.ceil(Math.hypot(pos.x - player.x, pos.z - player.z) / .12));
+                for (let i = 1; i < steps; i++) {
+                    const t = i / steps;
+                    const x = player.x + (pos.x - player.x) * t;
+                    const z = player.z + (pos.z - player.z) * t;
+                    const y = player.y + .42 + (pos.y - player.y - .42) * t;
+                    const need = heightAt(x, z) + .29 - y;
+                    // Bound the lift near sheer walls to keep the weapon usable.
+                    if (need > 0) lift = Math.max(lift, Math.min(distance, need / t));
+                }
             }
             this.lift = this.lift == null ? lift : this.lift + (lift - this.lift) * (lift > this.lift ? 1 - Math.exp(-dt * 12) : 1 - Math.exp(-dt * 2.5));
             pos.y += Math.max(this.lift, heightAt(pos.x, pos.z) + 0.8 - pos.y);

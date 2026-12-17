@@ -40,7 +40,7 @@ export class World {
         this.terrain = new TerrainMesh(this.data, w.theme, this.groundMaterial);
         this.group.add(this.terrain.mesh);
         if (arena) {
-            // The roads, foundry floor or canyon replace the sea and horizon.
+            // Each arena provides its own horizon and hazard at waterLevel.
             // Keep the surroundings stable when reconnecting after a crater.
             this.venue = new Venue(this.data, w.theme, this.data.size * 811 + w.theme.length);
             this.group.add(this.venue.group);

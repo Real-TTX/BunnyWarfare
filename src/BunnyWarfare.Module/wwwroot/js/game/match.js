@@ -433,7 +433,8 @@ export class Match {
         const mine = shooter && shooter.team === s.myTeam?.index;
         const pit = world.theme === 'City' || world.theme === 'Canyon';
         const molten = world.theme === 'Foundry' || world.theme === 'Volcano';
-        const fall = pit ? 'Absturz!' : molten ? 'Brutzel!' : 'Plumps!';
+        const space = world.theme === 'Station' || world.theme === 'Moon';
+        const fall = space ? 'Ab ins All!' : pit ? 'Absturz!' : molten ? 'Brutzel!' : 'Plumps!';
         let damage = 0, knockouts = 0;
         const report = () => {
             const score = [damage ? `${damage} Schaden` : '', knockouts ? `${knockouts} K.O.` : ''].filter(Boolean);
@@ -464,7 +465,8 @@ export class Match {
             },
             splash: point => {
                 world.effects.splash(point);
-                if (pit) this.sound.boom(1);
+                if (space) this.sound.tone(920, 0.62, 0.17, 'triangle', 86);
+                else if (pit) this.sound.boom(1);
                 else if (molten) this.sound.noise(0.65, { from: 4500, to: 440, gain: 0.3 });
                 else this.sound.splash();
             },
@@ -1205,7 +1207,8 @@ export class Match {
         const bird = s.birdManual || (this.canAim() && isTargetWeapon(this.selectedWeapon()?.kind));
         if (bird) {
             s.aimView = null;
-            const overview = Math.max(24, world.width * 1.3 / Math.min(1, stage.camera.aspect));
+            const fit = stage.camera.aspect < .8 ? 1.17 : window.innerHeight < 500 ? 1.58 : 1.35;
+            const overview = Math.max(24, world.width * fit / Math.min(1, stage.camera.aspect));
             stage.rig.override = { distance: overview * (stage.rig.overrideZoom ?? 1), pitch: stage.rig.overridePitch ?? 1.32 };
         } else {
             stage.rig.override = null;
@@ -1232,7 +1235,8 @@ export class Match {
         }
 
         world.update(dt, now / 1000);
-        stage.rig.update(dt, (x, z) => world.heightAt(x, z));
+        const player = world.venue && !s.playback && !bird ? this.currentBunny()?.position : null;
+        stage.rig.update(dt, (x, z) => world.heightAt(x, z), player);
         this.frameAim(dt);
         this.floaters.update(dt);
 

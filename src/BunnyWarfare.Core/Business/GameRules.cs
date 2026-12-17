@@ -44,6 +44,9 @@ public static class GameRules
         WorldTheme.City => "Großstadt",
         WorldTheme.Foundry => "Gießerei",
         WorldTheme.Canyon => "Canyon",
+        WorldTheme.Castle => "Burg",
+        WorldTheme.Station => "Raumstation",
+        WorldTheme.Fleet => "Piratenschiffe",
         _ => theme.ToString(),
     };
 

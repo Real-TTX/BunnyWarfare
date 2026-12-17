@@ -132,6 +132,7 @@ export const THEME_NAMES = {
     Meadow: 'Möhrenwiese', Snow: 'Frostbau', Desert: 'Dünenland', Moon: 'Mondkrater',
     Autumn: 'Herbstwald', Volcano: 'Vulkaninsel', Jungle: 'Dschungel',
     City: 'Großstadt', Foundry: 'Gießerei', Canyon: 'Canyon',
+    Castle: 'Burg', Station: 'Raumstation', Fleet: 'Piratenschiffe',
 };
 export const LEVEL_NAMES = { Easy: 'Leicht', Normal: 'Normal', Hard: 'Schwer' };
 export const themeName = theme => THEME_NAMES[theme] ?? theme;

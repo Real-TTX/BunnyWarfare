@@ -286,6 +286,66 @@ export class Vegetation {
             return { x, y, z, rot, s, r: .48 };
         };
 
+        if (this.theme === 'Castle' || this.theme === 'Fleet') {
+            const castle = this.theme === 'Castle';
+            const scale = Math.min(1.3, w / 51.5);
+            const cloth = this.material(windify(new THREE.MeshStandardMaterial({
+                vertexColors: true, side: THREE.DoubleSide, roughness: .86,
+            }), this.uniforms, castle ? .006 : .001));
+            const cannon = [], casks = [];
+            for (const west of [true, false]) {
+                const colour = west ? '#e92547' : '#1260dd';
+                const turn = west ? 0 : Math.PI;
+                const point = (x,z,rot = 0,s = 1) => at((west ? x : 1 - x) * w, (west ? z : 1 - z) * w, turn + rot, scale * s);
+                if (castle) {
+                    const banners = [.17,.83].map(z => point(.125,z,.18) ?? point(.215,z,.18));
+                    add('standard', F.standard(colour), banners.filter(Boolean), cloth);
+                    for (const z of [.32,.68]) {
+                        cannon.push(point(.193,z,0,.92));
+                        casks.push(point(.149,z),point(.149,z + .021),point(.265,z));
+                    }
+                } else {
+                    // Spawn selection already excludes the raised mast bases. Keep the rig
+                    // centred on the base even when a bunny is standing beside it.
+                    const masts = [];
+                    for (const u of [.5,.83]) {
+                        const x = w * (west ? .27 : .73), z = w * (west ? u : 1 - u);
+                        const y = this.data.heightAt(x,z);
+                        if (y > this.data.waterLevel && this.data.slopeAt(x,z) < .5) {
+                            masts.push({ x,y,z,rot: turn + .16, s: scale * (u === .5 ? 1 : .6), r: .4 });
+                        }
+                    }
+                    add('rigging', F.rigging(colour), masts, cloth);
+                    for (const u of [.282,.56,.815]) cannon.push(point(.392,u),point(.148,u,Math.PI));
+                    for (const u of [.386,.68,.899]) casks.push(point(.187,u),point(.187,u + .02),point(.206,u + .01));
+                }
+            }
+            add('broadside', F.cannon(), cannon.filter(Boolean));
+            add('barrels', F.cask(), casks.filter(Boolean));
+            if (castle) {
+                this.grassLayers(scatter, random, n, p => {
+                    const dx = Math.abs(p.x / w - .5), dz = Math.abs(p.z / w - .5);
+                    return p.a > .2 && p.slope < .25 && Math.max(dx,dz) < .265 && Math.min(dx,dz) > .052
+                        && Math.max(Math.abs(dx - .105),Math.abs(dz - .105)) > .043;
+                }, [['#39632d','#92bc40','#ffdc6b',.36]], .53);
+            }
+            return;
+        }
+        if (this.theme === 'Station') {
+            const dishes = [], beacons = [];
+            for (let i = 0; i < 6; i++) {
+                const angle = Math.PI * i / 3, x = Math.cos(angle), z = Math.sin(angle);
+                const pod = (r,t,s) => at(w * (.5 + x * r - z * t),w * (.5 + z * r + x * t), -angle - .48, s);
+                dishes.push(pod(.434,0,Math.min(w / 27,2)));
+                for (const side of [-1,1]) beacons.push(pod(.384,side * .085,1));
+            }
+            const lights = beacons.filter(Boolean);
+            add('receivers', M.antenna(), dishes.filter(Boolean), smooth);
+            add('beacons', F.beacon(),lights);
+            const glow = this.material(new THREE.MeshStandardMaterial({ color: 0xc3f9ff, emissive: 0x00dfff, emissiveIntensity: 2 }));
+            add('runway',new THREE.CylinderGeometry(.28,.28,.45,10).translate(0,.88,0),lights.map(it => ({...it})),glow);
+            return;
+        }
         if (this.theme === 'City') {
             const fans = [], relays = [];
             for (let row = 0; row < 4; row++) {
