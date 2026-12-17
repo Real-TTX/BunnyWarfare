@@ -18,6 +18,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<Match> Matches => Set<Match>();
 
+    public DbSet<SideMatch> SideMatches => Set<SideMatch>();
+
     public DbSet<MatchTeam> MatchTeams => Set<MatchTeam>();
 
     public DbSet<Setting> Settings => Set<Setting>();
@@ -73,6 +75,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasOne(m => m.World).WithMany().HasForeignKey(m => m.WorldId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(m => m.HostPlayer).WithMany().HasForeignKey(m => m.HostPlayerId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(m => m.Teams).WithOne(t => t.Match).HasForeignKey(t => t.MatchId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SideMatch>(e =>
+        {
+            e.ToTable("SideMatch");
+            e.HasIndex(m => m.Token).IsUnique();
+            e.HasIndex(m => m.ExpiresAt);
+            e.Property(m => m.Revision).IsConcurrencyToken();
+            e.Property(m => m.Checkpoint).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<MatchTeam>(e =>

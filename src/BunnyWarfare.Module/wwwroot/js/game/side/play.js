@@ -6,6 +6,7 @@ import { OnlineGame } from './remote.js';
 import { SideGame } from './game.js';
 import { SideCast, paintItem } from './cast.js';
 import { Controls } from './controls.js';
+import { onlineResult } from './recap.js';
 
 const colors = ['#fa564b', '#3999ff', '#23c890', '#cb77f8'];
 const bots = ['Möhrenklau', 'Kohlköpfe', 'Rübenbande'];
@@ -35,7 +36,10 @@ export function mapShot(id) {
 export function classicSetup(menu, player, online = null) {
     const choices = menu.sideChoices ??= { map: 'meadow', count: 2, size: 2, seconds: 45, bots: [false, true, true, true] };
     const maps = el('div', 'side-maps');
+    maps.setAttribute('role', 'group');
+    maps.setAttribute('aria-label', 'Karte auswählen');
     const caption = el('p', 'side-caption');
+    caption.setAttribute('aria-live', 'polite');
     const pick = map => {
         choices.map = map.id;
         for (const card of maps.children) card.setAttribute('aria-pressed', String(card.dataset.map === map.id));
@@ -44,10 +48,11 @@ export function classicSetup(menu, player, online = null) {
     for (const map of MAPS) {
         const card = button(null, { className: 'side-map', onClick: () => pick(map) });
         card.dataset.map = map.id;
+        card.title = map.description;
         card.append(mapShot(map.id), el('b', null, map.name), icon('check'));
         maps.append(card);
     }
-    pick(MAPS.find(map => map.id === choices.map));
+    pick(MAPS.find(map => map.id === choices.map) ?? MAPS[0]);
     const players = el('div', 'side-players');
     function teams() {
         return colors.slice(0, choices.count).map((color, i) => ({
@@ -105,6 +110,12 @@ export function classicSetup(menu, player, online = null) {
         const options = { ...choices, teams: teams() };
         menu.classic = new Classic(menu, player, options);
     };
+    const credit = el('div', 'side-credit', [
+        icon(online ? 'sparkles' : 'gamepad'),
+        online ? player?.isGuest ? 'Du sammelst XP als Gast. Für die Rangliste brauchst du ein Konto.'
+            : 'Deine XP und dein Rang zählen für 2D und 3D gemeinsam.'
+            : 'Lokal spielen ohne XP und Rangliste.',
+    ]);
     const panel = el('section', 'panel classic-setup', [
         menu.head('Klassik 2D', { extra: online ? [el('span', 'side-local', [icon('globe'), 'Online'])]
             : [el('span', 'side-local', [icon('gamepad'), 'Lokal']),
@@ -115,11 +126,12 @@ export function classicSetup(menu, player, online = null) {
                 option('Teams', 'count', [2, 3, 4]),
                 option('Hasen pro Team', 'size', [1, 2]),
                 option('Zeit pro Zug', 'seconds', [30, 45, 60]),
+                credit,
             ]),
             players,
         ]),
         el('div', 'panel-foot', [
-            el('span', 'sub', online ? 'Freunde und Bots fügst du in der Lobby hinzu. Ohne Rangliste und XP.' : 'Tippe auf „Bot“, um gemeinsam an einem Gerät zu spielen. Diese Partien laufen ohne Rangliste und XP.'),
+            el('span', 'sub', online ? 'Freunde und Bots fügst du in der Lobby hinzu.' : 'Tippe auf „Bot“, um gemeinsam an einem Gerät zu spielen.'),
             el('span', 'spacer'),
             button(online ? 'Lobby öffnen' : '2D-Spiel starten', { className: 'btn big primary', iconName: 'play', onClick: launch }),
         ]),
@@ -138,6 +150,7 @@ export class Classic {
     constructor(menu, player, options) {
         this.menu = menu;
         this.player = player;
+        this.initialLevel = player?.level;
         this.options = options;
         this.online = options.online;
         this.sound = menu.app.sound;
@@ -159,6 +172,9 @@ export class Classic {
         this.root.append(this.canvas, this.header(), this.map, this.toolbar(), this.shade);
         if (this.online) {
             this.root.classList.add('side-network');
+            this.wait = el('div', 'side-restore');
+            this.wait.hidden = true;
+            this.root.insertBefore(this.wait, this.shade);
             this.chat = this.online.chatPanel();
             this.chat.hidden = true;
             this.chat.querySelector('h3').append(button(null, { className: 'round-btn', title: 'Chat schließen', iconName: 'x', onClick: () => this.toggleChat() }));
@@ -253,12 +269,67 @@ export class Classic {
 
     updateRoster(room) {
         this.score = room.teams.map(t => t.wins);
+        this.game.mine = room.teams.findIndex(t => !t.substitute && t.playerId === this.player.id);
         room.teams.forEach((team, i) => {
             const row = this.teamBox.children[i];
-            row.classList.toggle('away', !team.connected);
-            row.title = team.surrendered ? 'Aufgegeben' : team.connected ? team.name : 'Verbindung unterbrochen';
+            Object.assign(this.game.teams[i], team);
+            row.classList.toggle('away', !team.connected && !team.substitute);
+            row.querySelector('b').textContent = team.name + (team.substitute ? ' · Bot' : '');
+            row.title = team.substitute ? 'Ein Bot spielt für ' + team.name :
+                team.surrendered ? 'Aufgegeben' : team.connected ? team.name : 'Verbindung unterbrochen';
         });
+        this.updateWaiting(room);
         if (this.resultShown) this.overlay('result');
+    }
+
+    // This is a server-side pause after restoring a saved round, independent of
+    // the local menu. The host can wait, come back later or continue with bots.
+    updateWaiting(room) {
+        const wasWaiting = !this.wait.hidden;
+        this.wait.hidden = !room.paused;
+        this.root.classList.toggle('side-restoring', !!room.paused);
+        if (!room.paused) {
+            this.wait.replaceChildren();
+            this.continueButton = null;
+            if (wasWaiting && this.paused && !this.resultShown) this.resume();
+            return;
+        }
+        this.controls.clear();
+        const host = room.hostId === this.player.id;
+        const missing = room.teams.filter(t => !t.bot && !t.connected && !t.surrendered && !t.substitute &&
+            this.game.teams[t.index]?.hp > 0);
+        const status = el('div', 'side-restore-status', [
+            el('h3', null, [icon('save'), 'Spielstand geladen']),
+            el('p', null, missing.length ? 'Wir warten auf ' + missing.map(t => t.name).join(', ') + '.' :
+                'Sobald alle wieder da sind, geht es weiter.'),
+            el('small', null, 'Ihr könnt der gespeicherten Partie bis zu 24 Stunden lang wieder beitreten.'),
+        ]);
+        status.setAttribute('role', 'status');
+        const later = button('Später zurückkehren', { className: 'btn', iconName: 'back',
+            onClick: () => this.online.room?.paused && this.online.exit() });
+        this.continueButton = host ? button('Mit Bots fortsetzen', {
+            className: 'btn primary', iconName: 'play',
+            onClick: async () => {
+                if (!this.online.room.paused || this.resuming) return;
+                this.resuming = true;
+                try { await this.online.call('Resume'); }
+                finally { this.resuming = false; }
+            },
+        }) : null;
+        this.wait.replaceChildren(status, el('div', 'side-actions', [later, this.continueButton]));
+        if (host) this.wait.append(el('small', null, 'Beim Fortsetzen übernehmen Bots die fehlenden Teams. Für abwesende Spieler zählt die Partie als Niederlage.'));
+        this.updateCountdown();
+    }
+
+    updateCountdown() {
+        if (!this.continueButton) return;
+        const until = this.online.room.resumeAt;
+        const seconds = until ? Math.max(0, Math.ceil((Date.parse(until) - Date.now()) / 1000)) : 0;
+        const label = seconds ? 'Mit Bots fortsetzen (' + seconds + ' s)' : 'Mit Bots fortsetzen';
+        const caption = this.continueButton.lastChild;
+        if (caption.textContent !== label) caption.textContent = label;
+        this.continueButton.disabled = !until || seconds > 0 || !this.online.ready || this.online.pending ||
+            this.online.rejoining || !!this.resuming;
     }
 
     toolbar() {
@@ -310,7 +381,7 @@ export class Classic {
         this.shade.setAttribute('aria-modal', 'true');
         const online = this.online;
         const leave = online ? button('Verlassen', { iconName: 'logout', onClick: () => {
-            if (game.phase === 'over' || !game.teams[game.mine]?.hp) online.exit();
+            if (online.room.paused || game.phase === 'over' || !game.teams[game.mine]?.hp) online.exit();
             else this.overlay('leave');
         } }) : button('Hauptmenü', { iconName: 'home', onClick: () => this.menu.closePanel() });
         const setup = button('Neue Partie', { iconName: 'sliders', onClick: () => this.menu.showClassic() });
@@ -328,19 +399,25 @@ export class Classic {
                 else if (game.winner != null) this.sound.victory();
             }
             headline(game.winner == null ? 'Unentschieden' : game.teams[game.winner].name + ' gewinnt!', 'trophy');
-            const board = el('div', 'side-board');
-            board.append(el('div', null, ['Team', el('span', null, 'Leben'), el('span', null, 'Siege')]));
-            game.teams.forEach((team, i) => {
-                const row = el('div', i === game.winner ? 'best' : '', [
-                    el('b', null, [icon('bunny'), team.name]), el('span', null, team.hp), el('span', null, this.score[i]),
-                ]);
-                row.style.setProperty('--team', team.color);
-                board.append(row);
-            });
-            dialog.append(el('p', 'side-caption', MAPS.find(m => m.id === this.options.map).name + ' · ' + game.turn + (game.turn === 1 ? ' Zug' : ' Züge')),
-                board, el('div', 'side-actions', [leave, !online && setup,
-                    online && online.room.hostId !== this.player.id ? el('span', 'muted', online.room.hostName + ' kann die Revanche starten.')
-                        : button('Revanche', { className: 'btn primary', iconName: 'refresh', onClick: () => online ? online.call('Rematch') : this.reset() })]));
+            dialog.append(el('p', 'side-caption', MAPS.find(m => m.id === this.options.map).name + ' · ' + game.turn + (game.turn === 1 ? ' Zug' : ' Züge')));
+            const rematch = button('Revanche', { className: 'btn primary', iconName: 'refresh',
+                onClick: () => online ? online.call('Rematch') : this.reset() });
+            if (online) {
+                rematch.disabled = !onlineResult(dialog, game, online.room, this.player, this.initialLevel);
+            } else {
+                const board = el('div', 'side-board');
+                board.append(el('div', null, ['Team', el('span', null, 'Leben'), el('span', null, 'Siege')]));
+                game.teams.forEach((team, i) => {
+                    const row = el('div', i === game.winner ? 'best' : '', [
+                        el('b', null, [icon('bunny'), team.name]), el('span', null, team.hp), el('span', null, this.score[i]),
+                    ]);
+                    row.style.setProperty('--team', team.color);
+                    board.append(row);
+                });
+                dialog.append(board);
+            }
+            dialog.append(el('div', 'side-actions', [leave, !online && setup,
+                online && online.room.hostId !== this.player.id ? el('span', 'muted', online.room.hostName + ' kann die Revanche starten.') : rematch]));
         } else if (type === 'switch') {
             const team = game.teams[game.active.team];
             headline(team.name + ' ist dran', 'gamepad');
@@ -348,8 +425,10 @@ export class Classic {
             dialog.append(el('p', null, 'Gib die Steuerung weiter. Die Zeit läuft erst, wenn der neue Zug startet.'), resume);
         } else if (type === 'help') {
             headline('Klassik 2D', 'gamepad');
+            const hazard = MAPS.find(m => m.id === this.options.map)?.hazard;
+            const danger = hazard === 'lava' ? 'in die Lava' : hazard === 'street' ? 'auf die Straße' : 'ins Wasser';
             dialog.append(
-                el('p', null, 'Halte dein Team über Wasser. Krater bleiben bestehen, der Boden unter deinen Pfoten kann wegbrechen. Das letzte Team gewinnt.'),
+                el('p', null, 'Wer ' + danger + ' fällt, scheidet aus. Krater bleiben bestehen. Das letzte Team gewinnt.'),
                 el('div', 'side-help', [
                     el('b', null, 'Laufen'), 'A / D oder ← → · W zum Springen',
                     el('b', null, 'Zielen'), 'Ins Bild tippen oder ↑ ↓ drücken. Mit Umschalt fein einstellen.',
@@ -360,6 +439,10 @@ export class Classic {
                 el('div', 'side-legend', items.map(([kind, name, text], i) => el('div', null, [
                     itemIcon(kind), el('span', null, [el('b', null, (i + 1) + ' · ' + name + ' '), text]),
                 ]))), resume);
+        } else if (online?.room.paused) {
+            headline('Spielstand geladen', 'save');
+            dialog.append(el('p', null, 'Die Uhr steht still. Du kannst im Menü „Klassik 2D“ später wieder einsteigen.'),
+                el('div', 'side-actions', [button('Später zurückkehren', { iconName: 'back', onClick: () => online.room?.paused && online.exit() }), resume]));
         } else if (online && (type === 'leave' || type === 'surrender')) {
             const quit = type === 'leave';
             headline(quit ? 'Partie verlassen?' : 'Team aufgeben?', 'bunny');
@@ -536,6 +619,7 @@ export class Classic {
     }
 
     refresh() {
+        if (this.continueButton) this.updateCountdown();
         const g = this.game;
         const active = g.active;
         const team = g.teams[active.team];

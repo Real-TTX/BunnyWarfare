@@ -83,6 +83,7 @@ public sealed class BunnyWarfareModule : IGameModule
         }
 
         await SeedLogic.EnsureAsync(db, Actor.System);
+        await services.GetRequiredService<SideRooms>().RestoreAsync(ct);
         var stale = await MatchLogic.AbortStaleAsync(db, Actor.System);
         if (stale > 0)
         {

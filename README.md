@@ -2,13 +2,13 @@
 
 # BunnyWarfare
 
-Rundenbasierte **Hasenduelle in 2D und 3D**: Teams aus Hasen bekämpfen sich auf kleinen Inseln mit Karotten, Rüben und Kohlköpfen.
+Rundenbasierte **Hasenduelle in 2D und 3D**: Hasenteams werfen Karotten, Rüben und Kohlköpfe über Dächer, Brücken und Felsklippen.
 Allein gegen Bots oder mit Freunden über das Netz – im Browser, als Windows-App (später auch iOS/Android) und **offline**.
 
 BunnyWarfare ist ein Spiel von **[MatGame](https://github.com/Real-TTX/MatGame)**, dem Master der Mat-Spiele: MatGame kümmert sich um Konten, Gäste,
 die Anmeldung der Apps, das Portal und die Administration; BunnyWarfare steckt als Plugin darin.
 
-- **Klassik 2D** – In der Seitenansicht springen die Hasen über Schluchten und graben Krater und Tunnel in den Boden. Spiele auf drei Karten gegen Bots oder mit bis zu vier Teams am selben Gerät oder online.
+- **Klassik 2D** – In der Seitenansicht springen die Hasen über Schluchten und graben Krater und Tunnel in den Boden. Auf sechs Karten treten bis zu vier Teams an. Spiele am selben Gerät oder online, mit Freunden oder gegen Bots.
 - **Inseltour** – Sieben Etappen führen vom Möhrchen-Atoll bis zum Lavaduell. Jeder Sieg öffnet die nächste Insel. Wer schneller gewinnt, holt bis zu drei Sterne pro Etappe. Die Bestleistung bleibt pro Spieler und Server auf diesem Gerät.
 - **Schnellspiel** – Such dir eine Insel aus, dreh sie in der 3D-Vorschau und wähle Gegner und Kistenhäufigkeit. Gegen reine Bot-Teams hast du den ersten Zug.
 - **Steuerung** – Spiele mit Maus und Tastatur oder per Touch. Die Flugbahn hilft beim Zielen, die Kartenansicht zeigt die ganze Insel. Musik, Effekte, Auflösung und reduzierte Bewegung lassen sich im Hauptmenü einstellen.
@@ -29,7 +29,19 @@ Stack: .NET 10 (Razor Class Library, SignalR), PostgreSQL 17 (EF Core, Schema `b
 
 Die Uhr läuft im Spielmenü weiter. Bei Verbindungsabbruch bleibt dein Platz 60 Sekunden reserviert. Du kannst denselben Link erneut öffnen. Wenn du aufgibst, bleibst du für die Revanche im Raum. Beim Verlassen scheidet dein Team aus.
 
-**Lokal** wählst du im Hauptmenü **Klassik 2D** und dann Mühlenbucht, Abendschlucht oder Polarpass. Mit **Bot** wechselst du ein gegnerisches Team auf **Mensch**. Beim Wechsel zwischen Spielern pausiert die Uhr, bis der nächste Spieler **Zug starten** drückt. Die Revanche zählt die Siege der laufenden Serie.
+**Nach einem Serverneustart** findest du deine laufenden Spiele unter **Klassik 2D → Online spielen → Deine Partien**. Der bisherige Link funktioniert ebenfalls. Verwende dasselbe Konto oder als Gast denselben Browser mit denselben Anmeldedaten. Die Uhr steht still, bis alle noch spielenden Teams wieder da sind. Ab der ersten Rückkehr wartet der Server eine Minute, bevor der Gastgeber fehlende Teams auf Wunsch durch Bots ersetzen kann. Fehlt der Gastgeber, übernimmt ein anwesender Spieler. Ohne Fortsetzung verfällt eine Partie 24 Stunden nach dem letzten aktiven Spielstand.
+
+**Wertung** gibt es für abgeschlossene Online-Runden ab dem ersten Schuss. Siege, K. o. und Schaden bringen die gleichen XP und Freischaltungen wie in 3D. Beide Modi teilen sich die Rangliste für registrierte Spieler. Gäste sammeln XP. Eine sofortige Aufgabe vor dem ersten Wurf bleibt ungewertet. Übernimmt ein Ersatzbot, zählen für den abwesenden Spieler nur eigene Treffer und die Runde als Niederlage.
+
+**Spielorte** sind Mühlenbucht, Abendschlucht, Polarpass und drei weitere Schauplätze mit zerstörbarem Gelände.
+
+| Karte | Besonderheit |
+| --- | --- |
+| Dachgeflüster | Ziele über den Uhrturm und sprenge Löcher in die Hochhausdächer. Ein Sturz auf die Straße kostet den Hasen. |
+| Kristallstollen | Zerstöre die Holzbrücken oder nutze den unteren Weg durch die Mine. |
+| Gluthütte | Springe zwischen den Stahlstegen über der Schmelze und nutze den Hochofen als Deckung. |
+
+**Lokal** wählst du im Hauptmenü **Klassik 2D** und dann eine Karte. Mit **Bot** wechselst du ein gegnerisches Team auf **Mensch**. Beim Wechsel zwischen Spielern pausiert die Uhr, bis der nächste Spieler **Zug starten** drückt. Die Revanche zählt die Siege der laufenden Serie.
 
 | Aktion | Tastatur und Maus |
 | --- | --- |
@@ -40,7 +52,7 @@ Die Uhr läuft im Spielmenü weiter. Bei Verbindungsabbruch bleibt dein Platz 60
 | Ansicht | V oder Mausrad zum Zoomen. Ziehen verschiebt die vergrößerte Ansicht. |
 | Zug beenden, Hilfe, Pause | Tab, H, Esc |
 
-Die Bildschirmtasten funktionieren auch per Touch. 2D läuft im Browser und in der Windows-App ohne WebGL. Die Wertung gilt nur für die aktuelle Serie. Rangliste und Profil-XP bleiben den 3D-Modi vorbehalten.
+Die Bildschirmtasten funktionieren auch per Touch. 2D läuft im Browser und in der Windows-App ohne WebGL. Lokale 2D-Partien zählen nur für die aktuelle Serie am Gerät.
 
 ## Starten
 

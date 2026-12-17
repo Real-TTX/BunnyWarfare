@@ -178,12 +178,15 @@ public static class MatchLogic
     public static async Task FinishAsync(AppDbContext db, Actor actor, long matchId, int? winnerTeamIndex, int turnCount, IReadOnlyList<TeamOutcome> outcomes, bool aborted)
     {
         Guard.Admin(actor);
-        var match = await db.Matches.Include(m => m.Teams).ThenInclude(t => t.Player).FirstOrDefaultAsync(m => m.Id == matchId);
+        await using var tx = db.Database.IsNpgsql() ? await db.Database.BeginTransactionAsync() : null;
+        var match = await db.Matches.Include(m => m.Teams).FirstOrDefaultAsync(m => m.Id == matchId);
         if (match is null || match.Status is MatchStatus.Finished or MatchStatus.Aborted)
         {
             return;
         }
 
+        var players = await PlayerLogic.ForResultsAsync(db, actor, match.Teams
+            .Where(t => !t.IsBot && t.PlayerId != null).Select(t => t.PlayerId!.Value).Distinct().ToArray());
         match.Status = aborted ? MatchStatus.Aborted : MatchStatus.Finished;
         match.EndDate = DateTime.UtcNow;
         match.TurnCount = turnCount;
@@ -199,7 +202,7 @@ public static class MatchLogic
             team.Kills = outcome.Kills;
             team.DamageDealt = outcome.DamageDealt;
             team.Placement = outcome.Placement;
-            if (team.Player is { } player && !team.IsBot && !aborted)
+            if (!team.IsBot && !aborted && team.PlayerId is long id && players.TryGetValue(id, out var player))
             {
                 var won = winnerTeamIndex == team.TeamIndex;
                 team.XpGained = PlayerRules.AddMatch(player, won, outcome.Placement, outcome.Kills, outcome.DamageDealt);
@@ -207,6 +210,7 @@ public static class MatchLogic
         }
 
         await db.ActingAs(actor.AuditId).SaveChangesAsync();
+        if (tx != null) await tx.CommitAsync();
     }
 
     /// <summary>Ends a lobby or a running match (administrators, or the host while it is a lobby).</summary>

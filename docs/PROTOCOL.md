@@ -126,9 +126,11 @@ The worlds and weapons are the seeded ones (`SeedContent`); a clock like the ser
 
 ## Klassik 2D (SignalR, `/bunnywarfare/hub/side`)
 
-The 2D hub uses the same authentication and a separate connection. Rooms and series scores are kept in memory on a single server until the room closes or the process restarts. No ranking or XP changes are written.
+The 2D hub uses the same authentication and a separate connection. The server checkpoints the authoritative game, terrain edits, bots and scores in PostgreSQL every second during active play, on important changes and during graceful shutdown. A restored match preserves the token and is paused until all surviving human teams reconnect. Unclaimed saves expire 24 hours after the last active checkpoint.
 
-- `ListRooms()` lists public lobbies and running games. `Create(map, count, size, seconds, isPublic)` returns a joined lobby. Invite via `/bunnywarfare/?classic=<guid>`.
+- `ListRooms()` lists public lobbies, active public games and the caller's own rooms, including private and paused games. `Create(map, count, size, seconds, isPublic)` returns a joined lobby. Maps are meadow, dusk, frost, city, mine and factory. Invite via `/bunnywarfare/?classic=<guid>`.
+- A restored round has `saved` and `paused` set. `Defer()` leaves the paused room without giving up a seat. At `resumeAt`, one minute after the first returning player, the host may use `Resume()` to substitute bots. The host role transfers if necessary.
+- The result is provisional while `settling` is true. Completed rounds after the first launch use the same XP and leaderboard as 3D. The server commits the checkpoint, credited round and player changes atomically. When `rewarded` is true, the team entries carry earned XP, level, rank, unlocks, placement, damage and kills. Guests have rank zero.
 - `Join(token)` and `Sync()` return a room including a full frame if play has started. Full or running rooms admit observers. A disconnected player has 60 seconds to reconnect using the same account. Explicit `Leave()` releases the seat immediately.
 - Host actions are `AddBot()`, `RemoveTeam(index)`, `Start()` and `Rematch()`. A player can `Surrender()` and remain for a rematch. Everyone in the room receives `Room`, `Chat` and `Closed` notifications. `Chat(text)` accepts up to 240 characters.
 - Only the active team may send `Input(turn, action, a, b, weapon)`. Actions are axes, jump, aim, adjust, select, charge, release, cancel, skip and clear. The server runs the rules at 120 Hz and pushes `Frame` snapshots at 20 Hz. Match token, round and sequence identify the state. Apply only terrain cuts not already seen. Request `Sync()` when `fromCut` exceeds the local edit count.

@@ -30,6 +30,7 @@ public sealed partial class SideGame
     private void Launch()
     {
         phase = "flight";
+        HasFired = true;
         charging = false;
         var shot = Projectile(angle, power, active.Facing, weapon);
         shots.Add(shot);
@@ -163,11 +164,9 @@ public sealed partial class SideGame
         }
     }
 
-    private sealed record BotPlan(int Facing, double Angle, double Power, string Weapon);
-
     private void BotStep()
     {
-        var elapsed = turnSeconds - remaining;
+        var elapsed = botStart - remaining;
         if (elapsed < 0.65 || !active.Grounded) return;
         plan ??= ChooseShot();
         active.Facing = plan.Facing;
@@ -179,10 +178,10 @@ public sealed partial class SideGame
         if (power >= plan.Power) Launch();
     }
 
-    private BotPlan ChooseShot()
+    private SideBotPlan ChooseShot()
     {
         var best = double.PositiveInfinity;
-        var choice = new BotPlan(1, 34, 0.6, "carrot");
+        var choice = new SideBotPlan(1, 34, 0.6, "carrot");
         foreach (var target in bunnies)
         {
             if (target.Hp <= 0 || target.Team == ActiveTeam) continue;
@@ -204,7 +203,7 @@ public sealed partial class SideGame
                     (hit is Hit.Miss or Hit.Water ? 350 : 0) + RandomUnit() * 15;
                 if (score >= best) continue;
                 best = score;
-                choice = new BotPlan(facing, elevation, strength, hit == Hit.Land && range > 75 ? "drill" : "carrot");
+                choice = new SideBotPlan(facing, elevation, strength, hit == Hit.Land && range > 75 ? "drill" : "carrot");
             }
         }
         var roll = RandomUnit();

@@ -61,29 +61,36 @@ function details(room) {
 }
 
 function member(team, id) {
-    return !team.bot && team.playerId != null && team.playerId === id;
+    return !team.bot && !team.substitute && team.playerId != null && team.playerId === id;
+}
+
+function isMine(room, controller) {
+    return room.teams.some(team => !team.surrendered && member(team, controller.player?.id));
 }
 
 function roomCard(controller, room) {
     const playing = room.status === 'running';
-    const own = room.teams.some(team => !team.surrendered && member(team, controller.player?.id));
+    const own = isMine(room, controller);
     const full = room.teams.length >= room.count;
     const watch = !own && (playing || full);
-    const status = playing ? badge('Läuft', 'activity', 'live') :
+    const status = room.paused ? badge('Pausiert', 'pause', 'wait') : playing ? badge('Läuft', 'activity', 'live') :
         full ? badge('Voll', 'users') : badge('Offen', 'login', 'ready');
-    const open = button(own ? 'Zurück ins Spiel' : watch ? 'Zuschauen' : 'Beitreten', {
-        className: watch ? 'btn' : 'btn green',
+    const open = button(own ? (playing ? 'Fortsetzen' : 'Zur Lobby') : watch ? 'Zuschauen' : 'Beitreten', {
+        className: own ? 'btn primary' : watch ? 'btn' : 'btn green',
         iconName: watch ? 'eye' : 'play',
         onClick: () => controller.join(room.token),
     });
     const name = el('b', null, room.hostName);
     name.title = room.hostName;
-    return el('article', 'sr-room', [
+    return el('article', 'sr-room' + (own ? ' mine' : ''), [
         picture(room.map, 256),
         el('div', 'sr-summary', [
-            el('div', 'sr-heading', [el('h3', null, mapName(room)), status]),
+            el('div', 'sr-heading', [el('h3', null, mapName(room)), status, !room.isPublic && badge('Privat', 'lock')]),
             el('div', 'sr-host', [icon('user'), name]),
             details(room),
+            own && room.saved && el('small', 'sr-saved', [icon('save'), room.paused
+                ? 'Spielstand bis zu 24 Stunden verfügbar'
+                : 'Spielstand gespeichert']),
         ]),
         open,
     ]);
@@ -128,22 +135,27 @@ export function roomBrowser(controller) {
         }
         controller.join(token);
     };
+    const title = el('h3', null, 'Öffentliche Partien');
     const panel = el('section', 'panel sr-browser', [
         heading('Klassik 2D', () => controller.exit(), badge('Online', 'globe', 'ready'), add),
-        el('div', 'sr-row', [el('h3', null, 'Öffentliche Partien'), count, el('span', 'spacer'), refresh]),
+        el('div', 'sr-row', [title, count, el('span', 'spacer'), refresh]),
         list, form,
     ]);
 
     let previous;
     panel.updateList = (rooms = controller.rooms) => {
-        const visible = (rooms ?? []).filter(r => r.isPublic && (r.status === 'lobby' || r.status === 'running'));
-        visible.sort((a, b) => Number(a.status === 'running') - Number(b.status === 'running'));
+        const visible = (rooms ?? []).filter(r => (r.status === 'lobby' || r.status === 'running') &&
+            (isMine(r, controller) || (r.isPublic && !r.paused)));
+        const priority = r => isMine(r, controller) ? (r.paused ? 0 : 1) : r.status === 'lobby' ? 2 : 3;
+        visible.sort((a, b) => priority(a) - priority(b));
         // Keep focus and the user's scroll position across background refreshes.
         const key = JSON.stringify(visible.map(r => [r.token, r.map, r.status, r.hostName, r.size,
-            r.count, r.seconds, r.teams.length, r.teams.some(t => !t.surrendered && member(t, controller.player?.id))]));
+            r.count, r.seconds, r.teams.length, isMine(r, controller), r.isPublic, r.saved, r.paused]));
         if (previous === key) return;
         previous = key;
-        count.textContent = visible.length;
+        const mine = visible.filter(r => isMine(r, controller)).length;
+        title.textContent = mine ? 'Deine Partien' : 'Öffentliche Partien';
+        count.textContent = mine || visible.length;
         const oldScroll = list.scrollTop;
         const focused = document.activeElement?.closest('.sr-room')?.dataset.room;
         const cards = visible.map(room => {
@@ -151,7 +163,11 @@ export function roomBrowser(controller) {
             card.dataset.room = room.token;
             return card;
         });
-        list.replaceChildren(...(cards.length ? cards : [emptyBrowser()]));
+        const content = [...cards];
+        if (mine && mine < cards.length) content.splice(mine, 0, el('h3', 'sr-group', [
+            'Öffentliche Partien', el('span', 'sr-total', cards.length - mine),
+        ]));
+        list.replaceChildren(...(content.length ? content : [emptyBrowser()]));
         list.scrollTop = oldScroll;
         if (focused) cards.find(c => c.dataset.room === focused)?.querySelector('button').focus({ preventScroll: true });
     };

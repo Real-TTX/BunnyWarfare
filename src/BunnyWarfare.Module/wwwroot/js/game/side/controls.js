@@ -18,7 +18,7 @@ export class Controls {
         const { root, canvas } = round;
         on(root, 'contextmenu', e => e.preventDefault());
         on(root, 'pointerdown', e => {
-            if (round.paused || e.button !== 0) return;
+            if (round.paused || round.online?.room?.paused || e.button !== 0) return;
             const key = e.target.closest('button[data-action]');
             if (key && !key.disabled) {
                 e.preventDefault();
@@ -77,7 +77,7 @@ export class Controls {
         if (r.paused) {
             if (e.key === 'Escape' && !e.repeat && r.game.phase !== 'over') r.resume();
             if (e.key === 'Tab') {
-                const buttons = [...r.shade.querySelectorAll('button')];
+                const buttons = [...r.shade.querySelectorAll('button:enabled')];
                 const index = buttons.indexOf(document.activeElement);
                 buttons[(index + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
                 e.preventDefault();
@@ -89,6 +89,7 @@ export class Controls {
             r.toggleChat();
             return;
         }
+        if (r.online?.room?.paused && e.code !== 'Escape') return;
         if (e.key === 'Shift') {
             this.held.set(e.code, 'fine');
             return;

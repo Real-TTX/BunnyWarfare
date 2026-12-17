@@ -12,7 +12,7 @@ device sign-in, portal, `/Admin`, discovery for the apps). It runs in three ways
 - **In the app** (MatGame.Shell, Windows now, mobile later) **online** against a master the player chooses (the built-in default: `MatGameDefaultServer` in `Directory.Build.props`).
 - **In the app offline**: `BunnyWarfare.Local` plays the server's part on the device (the local guest, bots, a local profile).
 
-**Klassik 2D** runs without WebGL. Local hotseat and bot games use the fixed-step simulation in `side/game.js`. Online games use `/hub/side` with guests or accounts. The server owns the simulation in Core/Game/Side and ephemeral rooms in Module/Game/Side. Both modes share the Canvas 2D renderer and trajectory guide. Neither affects XP or the leaderboard.
+**Klassik 2D** runs without WebGL. Local hotseat and bot games use the fixed-step simulation in `side/game.js` and have no profile rewards. Online games use `/hub/side` with guests or accounts. Core/Game/Side simulates online rounds. Module/Game/Side restores paused rooms from PostgreSQL. `SideMatchLogic` saves the checkpoint and credits each finished round once using the same XP, unlocks and leaderboard as 3D. Both 2D modes share the Canvas 2D renderer and trajectory guide.
 
 **Players see the full-screen app** (illustrated home screen with sign-in, server selection, Inseltour, lobbies, leaderboard, profile and wardrobe, interactive 3D islands and matches).
 **Only administrators** see the classic MatUi pages, inside MatGame's admin shell.
@@ -25,7 +25,7 @@ Stack: **.NET 10**, Razor class library, SignalR, EF Core + **PostgreSQL 17** (M
 - `./scripts/redeploy.ps1` rebuilds and starts **MatGame's** local stack with every game (`../MatGame/scripts/redeploy.ps1`): http://localhost:2770/bunnywarfare/. This is how every change is tested.
 - Migrations: `dotnet tool restore`, then `dotnet ef migrations add <Name> --project src/BunnyWarfare.Module --output-dir Data/Migrations` (the design-time factory uses MatGame's
   local Postgres on port 2775, `BUNNYWARFARE_DESIGN_DB` overrides it). The plugin migrates its schema at start (`BunnyWarfareModule.StartAsync`).
-- Tour and 2D rules: `node --test tests/tour.test.mjs tests/side.test.mjs` (Node 22.7+).
+- Tour and 2D rules: `node --test tests/tour.test.mjs tests/side.test.mjs tests/maps.test.mjs` (Node 22.7+).
 - JS check: `node --check --input-type=module < file.js` for the modules in `wwwroot/js/game` and `wwwroot/js/matgame`.
 - The MatGame JS SDK in `wwwroot/js/matgame` is a **copy**: never edit it here; change `../MatGame/sdk/js` and run `node ../MatGame/tools/sdk-copy.js src/BunnyWarfare.Module/wwwroot/js/matgame`
   (CI checks the copy against `matgame.version`).

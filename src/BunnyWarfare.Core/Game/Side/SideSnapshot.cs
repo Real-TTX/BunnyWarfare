@@ -8,6 +8,9 @@ public readonly record struct SideShot(double X, double Y, double Vx, double Vy,
 
 public readonly record struct SideCut(double X, double Y, int R);
 
+/// <summary>Team totals in seat order. Placement is zero until elimination or victory.</summary>
+public readonly record struct SideScore(int Kills, int Damage, int Placement);
+
 public readonly record struct SideEvent(string Type, double X = 0, double Y = 0, int R = 0,
     int Amount = 0, int Id = 0, string? Kind = null);
 

@@ -12,9 +12,10 @@ export class OnlineGame extends Trajectory {
         super();
         this.land = land;
         this.online = online;
+        this.initialRoom = room;
         this.round = room.round;
         this.teams = room.teams.map(t => ({ ...t }));
-        this.mine = this.teams.findIndex(t => t.playerId === online.player.id);
+        this.mine = this.teams.findIndex(t => !t.substitute && t.playerId === online.player.id);
         this.events = [];
         this.shots = [];
         this.bunnies = [];
@@ -50,7 +51,11 @@ export class OnlineGame extends Trajectory {
     }
 
     get human() {
-        return this.phase === 'aim' && this.active.team === this.mine && this.online.ready;
+        const { pending, ready, rejoining } = this.online;
+        const room = this.online.room ?? this.initialRoom;
+        return this.phase === 'aim' && this.active.team === this.mine && ready && !rejoining && !pending &&
+            room.round === this.round && !room.paused &&
+            !this.teams[this.mine]?.surrendered && !this.teams[this.mine]?.substitute;
     }
 
     send(action, a = 0, b = 0, weapon = '') {

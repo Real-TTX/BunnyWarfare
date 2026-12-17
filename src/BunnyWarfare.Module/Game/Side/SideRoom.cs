@@ -4,15 +4,16 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace BunnyWarfare.Game;
 
-public sealed record SideTeamDto(int Index, long? PlayerId, string Name, string Color, bool Connected, bool Bot, string Fur, string Outfit, string Face, int Wins, bool Surrendered);
+public sealed record SideTeamDto(int Index, long? PlayerId, string Name, string Color, bool Connected, bool Bot, string Fur, string Outfit, string Face, int Wins, bool Surrendered,
+    bool IsGuest, bool Substitute, int Xp, int Level, int Rank, int Kills, int Damage, int Placement, string[] Unlocks);
 public sealed record SideFrameDto(string Token, int Round, long Seq, SideSnapshot State, SideEvent[] Events);
 public sealed record SideRoomDto(string Token, string Map, int Count, int Size, int Seconds, bool IsPublic, long HostId, string HostName,
-    string Status, SideTeamDto[] Teams, int Spectators, int Round, SideFrameDto? Frame);
+    string Status, SideTeamDto[] Teams, int Spectators, int Round, SideFrameDto? Frame, bool Saved, bool Paused, DateTime? ResumeAt, bool Settling, bool Rewarded);
 public sealed record SideChatDto(string Token, string Name, string Text);
 internal sealed record SideNotice(string[] Targets, string Method, object Payload);
 
-/// <summary>One unranked, memory-only game. Only the server advances its clock and applies inputs.</summary>
-internal sealed class SideRoom
+/// <summary>One server-authoritative game. Only the server advances its clock and applies inputs.</summary>
+internal sealed partial class SideRoom
 {
     internal static readonly TimeSpan Grace = TimeSpan.FromSeconds(60);
     private static readonly string[] Colors = ["#fa564b", "#3999ff", "#23c890", "#cb77f8"];
@@ -20,7 +21,9 @@ internal sealed class SideRoom
     private sealed class Seat(long? playerId, string name, Look look)
     {
         public long? PlayerId { get; } = playerId;
-        public bool Bot => PlayerId is null;
+        public bool Bot => PlayerId is null || BeforeBot is not null;
+        public bool IsGuest { get; set; }
+        public SideScore? BeforeBot { get; set; }
         public string Name { get; } = name;
         public Look Look { get; } = look;
         public DateTime? OfflineSince { get; set; }
@@ -51,7 +54,7 @@ internal sealed class SideRoom
 
     public SideRoom(Player host, string connection, string map, int count, int size, int seconds, bool isPublic, DateTime now)
     {
-        if (map is not ("meadow" or "dusk" or "frost") || count is < 2 or > 4 || size is < 1 or > 2 || seconds is not (30 or 45 or 60))
+        if (map is not ("meadow" or "dusk" or "frost" or "city" or "mine" or "factory") || count is < 2 or > 4 || size is < 1 or > 2 || seconds is not (30 or 45 or 60))
             throw new HubException("Ungültige Einstellungen für die 2D-Partie.");
         (_map, _count, _size, _seconds, IsPublic, HostId) = (map, count, size, seconds, isPublic, host.Id);
         Join(host, connection, now);
@@ -59,12 +62,19 @@ internal sealed class SideRoom
 
     public SideRoomDto Snapshot(bool full = false)
     {
-        var teams = _seats.Select((t, i) => new SideTeamDto(i, t.Retired ? null : t.PlayerId, t.Name, Colors[i], t.Connected,
-            t.Bot, t.Look.Fur, t.Look.Outfit, t.Look.Face, t.Wins, t.Surrendered)).ToArray();
+        var scores = _game?.Scores();
+        var teams = _seats.Select((t, i) =>
+        {
+            var score = scores?[i] ?? default;
+            var reward = _rewards?[i];
+            return new SideTeamDto(i, t.Retired || t.Bot ? null : t.PlayerId, t.Name, Colors[i], t.Connected,
+                t.Bot, t.Look.Fur, t.Look.Outfit, t.Look.Face, t.Wins, t.Surrendered, t.IsGuest, t.BeforeBot.HasValue,
+                reward?.Xp ?? 0, reward?.Level ?? 0, reward?.Rank ?? 0, score.Kills, score.Damage, score.Placement, reward?.Unlocks ?? []);
+        }).ToArray();
         var watching = _peers.Values.Distinct().Count(id => Find(id) is null);
         var frame = full && _game is not null ? new SideFrameDto(Token.ToString(), _round, _seq, _game.Snapshot(0), []) : null;
         return new(Token.ToString(), _map, _count, _size, _seconds, IsPublic, HostId, _seats.First(t => t.PlayerId == HostId).Name,
-            Status, teams, watching, _round, frame);
+            Status, teams, watching, _round, frame, Saved, Paused, _resumeAt, Settling, _rewards is not null);
     }
 
     public SideNotice[] Drain()
@@ -81,11 +91,12 @@ internal sealed class SideRoom
 
     private void Roster(DateTime now)
     {
+        Dirty = true;
         _lastActivity = now;
         All("Room", Snapshot());
     }
 
-    private Seat? Find(long id) => _seats.FirstOrDefault(t => t.PlayerId == id && !t.Retired);
+    private Seat? Find(long id) => _seats.FirstOrDefault(t => t.PlayerId == id && !t.Retired && !t.Bot);
 
     public void Join(Player player, string connection, DateTime now)
     {
@@ -93,9 +104,15 @@ internal sealed class SideRoom
         if (_peers.ContainsKey(connection)) return;
         if (_peers.Count >= 32) throw new HubException("Hier schauen bereits zu viele Spieler zu.");
         var seat = Find(player.Id);
-        if (seat is not null) seat.OfflineSince = null;
-        else if (Status == "lobby" && _seats.Count < _count) _seats.Add(new(player.Id, player.DisplayName, Look.Of(player)));
+        if (seat is not null)
+        {
+            seat.OfflineSince = null;
+            seat.IsGuest = player.IsGuest;
+        }
+        else if (Status == "lobby" && _seats.Count < _count)
+            _seats.Add(new(player.Id, player.DisplayName, Look.Of(player)) { IsGuest = player.IsGuest });
         _peers.Add(connection, player.Id);
+        if (Paused && seat != null) CheckReturn(now);
         Roster(now);
     }
 
@@ -111,6 +128,7 @@ internal sealed class SideRoom
             }
             else Retire(seat);
         }
+        if (Paused && !Closed) CheckReturn(now);
         if (!Closed) Roster(now);
     }
 
@@ -171,6 +189,7 @@ internal sealed class SideRoom
     public void Start(long playerId, bool rematch, DateTime now)
     {
         Host(playerId, rematch ? "over" : "lobby");
+        if (Settling) throw new HubException("Die Wertung wird noch gespeichert.");
         if (_seats.Count < 2) throw new HubException("Du brauchst noch ein zweites Team.");
         if (_seats.Any(t => !t.Connected && !t.Retired)) throw new HubException("Warte, bis alle Teams wieder verbunden sind.");
         for (var i = 0; i < _seats.Count; i++)
@@ -181,6 +200,8 @@ internal sealed class SideRoom
 
         _game = new SideGame(_map, _seats.Select(t => t.Bot).ToArray(), _size, _seconds, Random.Shared.Next());
         _round++;
+        _rewards = null;
+        Saved = false;
         _sentCuts = 0;
         _lastTick = now;
         Status = "running";
@@ -190,19 +211,24 @@ internal sealed class SideRoom
 
     public void Surrender(long playerId, DateTime now)
     {
-        if (Status != "running" || Find(playerId) is not { Connected: true } seat)
+        if (Paused || Status != "running" || Find(playerId) is not { Connected: true } seat)
             throw new HubException("Du spielst gerade nicht mit.");
-        if (seat.Surrendered) return;
+        if (seat.Surrendered || _game!.Over) return;
         seat.Surrendered = true;
-        _game!.Surrender(_seats.IndexOf(seat));
-        Roster(now);
+        _game.Surrender(_seats.IndexOf(seat));
+        if (_game.Over)
+        {
+            Frame();
+            Finish(now);
+        }
+        else Roster(now);
     }
 
     public void Input(long playerId, int turn, string action, double a, double b, string? weapon, DateTime now)
     {
-        if (_game is not { CanAct: true } game || Status != "running" || turn != game.Turn) return;
+        if (Paused || _game is not { CanAct: true } game || Status != "running" || turn != game.Turn) return;
         var team = _seats[game.ActiveTeam];
-        if (team.PlayerId != playerId || !team.Connected) throw new HubException("Du bist nicht am Zug.");
+        if (team.Bot || team.PlayerId != playerId || !team.Connected) throw new HubException("Du bist nicht am Zug.");
         if (!double.IsFinite(a) || !double.IsFinite(b)) throw new HubException("Ungültige Eingabe.");
         switch (action)
         {
@@ -212,6 +238,7 @@ internal sealed class SideRoom
             case "adjust" when Math.Abs(a) <= 180:
             case "select" when weapon is "carrot" or "beet" or "cabbage" or "drill":
                 game.Input(action, a, b, weapon);
+                if (action is "release" or "skip" or "jump" or "select") Dirty = true;
                 _lastActivity = now;
                 break;
             default:
@@ -236,6 +263,12 @@ internal sealed class SideRoom
 
     public void Tick(DateTime now, bool publish = true)
     {
+        if (Paused)
+        {
+            if (now >= _recoverUntil) Close("Die gespeicherte Partie ist abgelaufen.");
+            else CheckReturn(now);
+            return;
+        }
         foreach (var seat in _seats.Where(s => !s.Retired && now - s.OfflineSince >= Grace).ToArray())
         {
             Retire(seat);
@@ -251,20 +284,33 @@ internal sealed class SideRoom
         if (Status != "running") return;
         var elapsed = Math.Clamp((now - _lastTick).TotalSeconds, 0, .25);
         _lastTick = now;
-        if (!_seats.Any(t => !t.Bot && t.Connected)) return;
         var game = _game!;
+        if (!game.Over && !_seats.Any(t => !t.Bot && t.Connected)) return;
+        var cuts = game.CutCount;
+        var turn = game.Turn;
+        var fired = game.HasFired;
         if (!game.Over) game.Update(elapsed);
+        if (now >= _nextSave || turn != game.Turn || cuts != game.CutCount || fired != game.HasFired) Dirty = true;
         // If a write is still pending, accumulate events and terrain edits for the next snapshot.
         if (!publish && !game.Over) return;
         Frame();
-        if (!game.Over) return;
+        if (game.Over) Finish(now);
+    }
+
+    private void Finish(DateTime now)
+    {
+        if (Status != "running") return;
         Status = "over";
-        if (game.Winner is { } winner) _seats[winner].Wins++;
+        Paused = false;
+        _resumeAt = null;
+        if (_game!.Winner is { } winner) _seats[winner].Wins++;
         Roster(now);
     }
 
     public void Close(string reason)
     {
+        if (_game?.Over == true) Finish(DateTime.UtcNow);
+        Dirty = true;
         Closed = true;
         All("Closed", reason);
         _peers.Clear();

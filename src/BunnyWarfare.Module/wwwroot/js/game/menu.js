@@ -861,7 +861,7 @@ export class Menu {
         table.innerHTML = '<thead><tr><th>#</th><th>Spieler</th><th class="hide-sm">Team</th><th class="num">Spiele</th><th class="num">Siege</th><th class="num hide-sm">Quote</th><th class="num">K.O.</th><th class="num hide-sm">Schaden</th></tr></thead>';
         table.append(tbody);
         const panel = el('section', 'panel wide', [
-            this.head('Rangliste'),
+            this.head('Rangliste', { extra: session.mode === 'online' ? [el('span', 'side-local', [icon('trophy'), '2D & 3D'])] : [] }),
             podium,
             el('div', 'toolbar', [el('div', 'search', [icon('search'), search]), ...chips]),
             table,
@@ -1074,7 +1074,7 @@ export class Menu {
         }
         const b = button('Speichern', { className: 'btn primary', iconName: 'save' });
         b.onclick = () => busy(b, () => save(() => (session.mode === 'online' ? api.account('PUT', '/account', { displayName: name.input.value }) : api.put('/profile', { displayName: name.input.value, teamName: profile.teamName, teamColor: profile.teamColor })), 'Gespeichert.'));
-        foot.append(el('span', 'sub', 'XP gibt es für jedes fertige Spiel: mehr für Siege, K.O. und Schaden.'), el('span', 'spacer'), b);
+        foot.append(el('span', 'sub', 'Siege, K.O. und Schaden bringen zusätzliche XP.'), el('span', 'spacer'), b);
     }
 
     /** The wardrobe: fur, hat, face and frame; a turning 3D bunny shows the choice, locked things say how to get them. */

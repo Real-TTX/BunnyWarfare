@@ -61,6 +61,7 @@ export function startScreen(menu, layer, player = null) {
     if (localOnly) {
         nav.append(action('Klassik 2D', 'gamepad', classic, true));
         if (online) nav.append(action('Online spielen', 'globe', () => menu.showSideOnline()));
+        if (online && player) links.append(shortcut('Rangliste', 'trophy', () => menu.showLeaderboard()));
         announce.hidden = false;
         announce.append(icon('info'), el('span', null, 'Klassik 2D ist spielbereit. Für 3D benötigst du WebGL 2.'));
     } else if (session.mode === 'unreachable') {

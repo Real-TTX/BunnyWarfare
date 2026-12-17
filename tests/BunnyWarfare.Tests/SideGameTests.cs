@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using BunnyWarfare.Game;
 
 namespace BunnyWarfare.Tests;
@@ -169,5 +170,162 @@ public sealed class SideGameTests
         Assert.False(game.CanAct);
         Assert.Equal(0, game.Winner);
         Assert.Single(game.DrainEvents(), e => e.Type == "over");
+        Assert.False(game.HasFired);
+        Assert.Equal([new SideScore(0, 0, 1), new SideScore(0, 0, 3), new SideScore(0, 0, 2)], game.Scores());
+    }
+
+    private static SideGame RoundTrip(SideGame source)
+    {
+        var json = JsonSerializer.Serialize(source.Save());
+        var restored = SideGame.Restore(JsonSerializer.Deserialize<SideGameSave>(json)!);
+        Assert.Equal(json, JsonSerializer.Serialize(restored.Save()));
+        return restored;
+    }
+
+    [Theory]
+    [InlineData("carrot", 0.317)]
+    [InlineData("beet", 1.48)]    // two bounces
+    [InlineData("drill", 1.48)]   // six tunnel cuts
+    [InlineData("cabbage", 1.48)] // five independently moving fragments
+    public void MidFlightCheckpointCreatesTwoIndependentDeterministicCopies(string weapon, double elapsed)
+    {
+        var original = new SideGame("meadow", [false, true], 2, 45, 1);
+        original.Input("select", weapon: weapon);
+        original.Input("charge");
+        original.Update(1);
+        original.Input("release");
+        original.Update(elapsed);
+        Assert.Equal("flight", original.Snapshot(0).Phase);
+        var first = RoundTrip(original);
+        var second = RoundTrip(original);
+        Assert.Equal(original.DrainEvents(), first.DrainEvents());
+        Assert.Equal(first.Save().State.Shots, second.Save().State.Shots);
+        Assert.NotEmpty(second.DrainEvents());
+
+        foreach (var dt in new[] { 0.006, 0.048, 0.141, 0.457, 1.3, 5, 12 })
+        {
+            var before = JsonSerializer.Serialize(second.Save());
+            first.Update(dt);
+            Assert.Equal(before, JsonSerializer.Serialize(second.Save()));
+            second.Update(dt);
+            original.Update(dt);
+            var expected = JsonSerializer.Serialize(original.Save());
+            Assert.Equal(expected, JsonSerializer.Serialize(first.Save()));
+            Assert.Equal(expected, JsonSerializer.Serialize(second.Save()));
+        }
+    }
+
+    [Fact]
+    public void BotPlanRngAndFinishedScoresSurviveRestart()
+    {
+        var original = new SideGame("frost", [true, true, true, true], 2, 45, -611);
+        original.Update(1.015);
+        Assert.NotNull(original.Save().Plan);
+        Assert.False(original.HasFired);
+        var restored = RoundTrip(original);
+        restored.Update(300);
+        original.Update(300);
+        Assert.True(restored.HasFired);
+        Assert.True(restored.Over);
+        Assert.Equal(JsonSerializer.Serialize(original.Save()), JsonSerializer.Serialize(restored.Save()));
+        var final = RoundTrip(restored);
+        Assert.Equal(original.Scores(), final.Scores());
+        Assert.Equal(new[] { 1, 2, 3, 4 }, final.Scores().Select(s => s.Placement).Order());
+        if (final.Winner is int winner) Assert.Equal(1, final.Scores()[winner].Placement);
+    }
+
+    [Fact]
+    public void DrowningAfterKnockbackCreditsRemainingHealthAndOneKillEvenAfterRestart()
+    {
+        var game = new SideGame("meadow", [false, false], 2, 45, 1);
+        game.Input("charge");
+        game.Update(128 / 120.0);
+        game.Input("release");
+        game.Update(1.75);
+        Assert.True(game.HasFired);
+        Assert.Equal("settle", game.Snapshot(0).Phase);
+        Assert.Equal(new SideScore(0, 55, 0), game.Scores()[0]);
+        var restored = RoundTrip(game);
+        restored.Update(2);
+        Assert.Contains(restored.DrainEvents(), e => e.Type == "splash" && e.Id == 4);
+        Assert.Equal(new SideScore(1, 100, 0), restored.Scores()[0]);
+        restored.Surrender(1);
+        Assert.Equal(new SideScore(1, 100, 1), restored.Scores()[0]);
+        Assert.Equal(new SideScore(0, 0, 2), restored.Scores()[1]);
+    }
+
+    [Fact]
+    public void FriendlyDamageDoesNotGiveKillsOrPoints()
+    {
+        var game = new SideGame("frost", [false, false], 2, 45, 1);
+        game.Input("charge");
+        game.Update(1);
+        game.Input("release");
+        game.Update(4);
+        Assert.Contains(game.Snapshot(0).Bunnies, b => b.Team == 0 && b.Hp == 0);
+        Assert.All(game.Scores(), s => Assert.Equal(new SideScore(0, 0, 0), s));
+    }
+
+    [Fact]
+    public void TakeoverCancelsHumanActionsAndKeepsTheOriginalTurnDeadline()
+    {
+        var game = new SideGame("dusk", [false, false], 2, 30, 7);
+        game.Input("axes", 1, -0.5);
+        game.Input("charge");
+        game.Update(1.203);
+        var saved = game.Save();
+        var restored = RoundTrip(game);
+        restored.TakeOver(0);
+        restored.Input("release");
+        Assert.False(restored.CanAct);
+        Assert.False(restored.HasFired);
+        Assert.False(saved.Bots[0]);
+        Assert.True(restored.Save().Bots[0]);
+        Assert.Equal(0, restored.Save().Move);
+        Assert.Equal(0, restored.Save().Tilt);
+        Assert.False(restored.Save().State.Charging);
+        Assert.Equal(saved.State.Remaining, restored.Save().State.Remaining);
+        var resumed = RoundTrip(restored);
+        resumed.Update(1);
+        Assert.NotNull(resumed.Save().Plan);
+        resumed.Update(8);
+        Assert.True(resumed.HasFired);
+        Assert.True(resumed.CanAct);
+        Assert.Equal(1, resumed.ActiveTeam);
+    }
+
+    [Fact]
+    public void RestoreRejectsPartialTerrainHistoryOrUnknownSaveFormat()
+    {
+        var checkpoint = new SideGame("meadow", [false, false], 2, 45, 3).Save();
+        Assert.Throws<InvalidDataException>(() => SideGame.Restore(checkpoint with { Version = 100 }));
+        Assert.Throws<InvalidDataException>(() => SideGame.Restore(checkpoint with
+        {
+            State = checkpoint.State with { FromCut = 2, CutCount = 2 },
+        }));
+    }
+
+    [Theory]
+    [InlineData("city")]
+    [InlineData("mine")]
+    [InlineData("factory")]
+    public void ReplacingAPlayerDuringFlightDoesNotChangeTheShot(string map)
+    {
+        var game = new SideGame(map, [false, false], 2, 45, 547);
+        game.Input("axes", 1, 0.1);
+        game.Input("charge");
+        game.Update(0.73);
+        game.Input("release");
+        var replacement = RoundTrip(game);
+        replacement.TakeOver(0);
+        Assert.Equal(0, replacement.Save().Move);
+        Assert.Equal(0, replacement.Save().Tilt);
+        Assert.Equal("flight", replacement.Snapshot(0).Phase);
+        replacement = RoundTrip(replacement);
+        replacement.Update(6);
+        game.Update(6);
+        Assert.Equal(game.Snapshot(0).Cuts, replacement.Snapshot(0).Cuts);
+        Assert.Equal(game.Snapshot(0).Bunnies, replacement.Snapshot(0).Bunnies);
+        Assert.Equal(game.DrainEvents(), replacement.DrainEvents());
     }
 }

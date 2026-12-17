@@ -24,8 +24,10 @@ public sealed partial class SideGame
         public SideBunny Snapshot() => new(Id, Names[Id - 1], Team, X, Y, Vx, Vy, Grounded, Hp, Facing);
     }
 
+    private readonly string map;
     private readonly SideTerrain land;
     private readonly bool[] bots;
+    private readonly SideScore[] scores;
     private readonly int[] last;
     private readonly int turnSeconds;
     private readonly Rabbit[] bunnies;
@@ -38,7 +40,8 @@ public sealed partial class SideGame
     private bool charging;
     private string weapon = "carrot";
     private string phase = "aim";
-    private BotPlan? plan;
+    private SideBotPlan? plan;
+    private double botStart;
 
     public int Turn { get; private set; }
     public int ActiveTeam => active.Team;
@@ -46,25 +49,35 @@ public sealed partial class SideGame
     public int? Winner { get; private set; }
     public bool CanAct => phase == "aim" && !bots[ActiveTeam];
     public int CutCount => cuts.Count;
+    public bool HasFired { get; private set; }
 
-    public SideGame(string map, bool[] bots, int size, int seconds, int seed)
+    public SideGame(string map, bool[] bots, int size, int seconds, int seed) : this(map, bots, size, seconds)
+    {
+        this.seed = unchecked((uint)seed);
+        BeginTurn(Math.Max(0, Array.IndexOf(bots, false)));
+    }
+
+    // Restoring a round must not advance the RNG or enqueue another turn notification.
+    private SideGame(string map, bool[] bots, int size, int seconds)
     {
         if (bots.Length is < 2 or > 4) throw new ArgumentOutOfRangeException(nameof(bots));
         if (size is < 1 or > 2) throw new ArgumentOutOfRangeException(nameof(size));
         if (seconds is < 15 or > 120) throw new ArgumentOutOfRangeException(nameof(seconds));
+        this.map = map;
         land = new SideTerrain(map);
         this.bots = [.. bots];
+        scores = new SideScore[bots.Length];
         last = new int[bots.Length];
         turnSeconds = seconds;
-        this.seed = unchecked((uint)seed);
         bunnies = new Rabbit[bots.Length * size];
         for (var i = 0; i < bunnies.Length; i++)
         {
             var x = Spawns[i];
             bunnies[i] = new Rabbit(i + 1, i % bots.Length, x, land.Surface(x));
         }
-        BeginTurn(Math.Max(0, Array.IndexOf(bots, false)));
     }
+
+    public SideScore[] Scores() => [.. scores];
 
     public SideSnapshot Snapshot(int fromCut)
     {
@@ -95,7 +108,7 @@ public sealed partial class SideGame
         last[team] = active.Id;
         Turn++;
         phase = "aim";
-        remaining = turnSeconds;
+        botStart = remaining = turnSeconds;
         stamina = 1;
         wind = Math.Floor(RandomUnit() * 100 - 49.5) / 10;
         angle = 34;
@@ -119,6 +132,7 @@ public sealed partial class SideGame
             leader = team;
         }
         Winner = leader;
+        if (leader is { } winner) scores[winner] = scores[winner] with { Placement = 1 };
         phase = "over";
         charging = false;
         shots.Clear();
@@ -139,13 +153,33 @@ public sealed partial class SideGame
     {
         if (Over || team < 0 || team >= bots.Length || !Alive(team)) return;
         foreach (var b in bunnies)
-            if (b.Team == team) Damage(b, b.Hp);
+            if (b.Team == team) Damage(b, b.Hp, surrendered: true);
         if (CheckWinner()) return;
         plan = null;
         if (ActiveTeam == team && phase == "aim") Settle();
     }
 
+    /// <summary>Replace a missing player without discarding the turn or interrupting a shot in flight.</summary>
+    public void TakeOver(int team)
+    {
+        if (Over || team < 0 || team >= bots.Length || bots[team]) return;
+        if (ActiveTeam == team)
+        {
+            ClearInput();
+            botStart = remaining;
+            plan = null;
+        }
+        bots[team] = true;
+    }
+
     private static double Pitch(double value) => Math.Clamp(value, -80, 85);
+
+    private void ClearInput(bool keepAxes = false)
+    {
+        if (!keepAxes) move = tilt = 0;
+        if (charging) power = savedPower;
+        charging = false;
+    }
 
     public void Input(string action, double a = 0, double b = 0, string? weapon = null)
     {
@@ -183,9 +217,7 @@ public sealed partial class SideGame
                 break;
             case "clear":
             case "cancel":
-                if (action == "clear") move = tilt = 0;
-                if (charging) power = savedPower;
-                charging = false;
+                ClearInput(keepAxes: action == "cancel");
                 break;
             case "skip":
                 Settle();
@@ -257,11 +289,24 @@ public sealed partial class SideGame
         else if (!active.Grounded) active.Vx *= 0.98;
     }
 
-    private void Damage(Rabbit b, int value)
+    private void Damage(Rabbit b, int value, bool surrendered = false)
     {
         var amount = Math.Min(value, b.Hp);
         if (amount <= 0) return;
         b.Hp -= amount;
+        // Only the active team may move or fire, and all falls finish before the next
+        // turn. Thus an opponent's fall or drowning belongs to the same attacker.
+        if (!surrendered && b.Team != ActiveTeam)
+        {
+            var score = scores[ActiveTeam];
+            scores[ActiveTeam] = score with
+            {
+                Damage = score.Damage + amount,
+                Kills = score.Kills + (b.Hp == 0 ? 1 : 0),
+            };
+        }
+        if (b.Hp == 0 && !Alive(b.Team))
+            scores[b.Team] = scores[b.Team] with { Placement = scores.Count(s => s.Placement == 0) };
         events.Add(new SideEvent("damage", b.X, b.Y - 19, Amount: amount, Id: b.Id));
     }
 

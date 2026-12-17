@@ -1,8 +1,11 @@
 // The simulation and the drawing share the same one-pixel silhouette, including tunnels and overhangs.
+import { venues, buildVenue, venueSky, venueTexture, venueMotion, venueHazard } from './venues.js';
+
 export const MAPS = [
     { id: 'meadow', name: 'Mühlenbucht', description: 'Drei grüne Inseln und eine hohe Felsbrücke über dem Meer.' },
     { id: 'dusk', name: 'Abendschlucht', description: 'Rote Felsnadeln und enge Schluchten im letzten Sonnenlicht.' },
     { id: 'frost', name: 'Polarpass', description: 'Zwei Eisgipfel schützen eine kleine Insel unter dem Nordlicht.' },
+    ...Object.values(venues),
 ];
 
 const W = 1440, H = 810, WATER = 682, TAU = Math.PI * 2;
@@ -42,12 +45,7 @@ function coastY(profile, x) {
     return Math.round(y0 + (y1 - y0) * t * t * (3 - 2 * t) + 1.65 * sin(d * .082) + .62 * sin(d * .22));
 }
 
-/** Pure data, usable for matches, map previews and tests without a browser. */
-export function makeLand(id = 'meadow') {
-    if (!Object.hasOwn(profiles, id)) id = 'meadow';
-    const profile = profiles[id];
-    const mask = new Uint8Array(W * H);
-    const top = new Uint16Array(W);
+function buildCoast(profile, mask, top) {
     for (let x = 0; x < W; x++) {
         const d = min(x, W - x);
         top[x] = coastY(profile, x);
@@ -60,6 +58,16 @@ export function makeLand(id = 'meadow') {
         }
         while (top[x] < WATER && !mask[top[x] * W + x]) top[x]++;
     }
+}
+
+/** Pure data, usable for matches, map previews and tests without a browser. */
+export function makeLand(id = 'meadow') {
+    if (!Object.hasOwn(profiles, id) && !Object.hasOwn(venues, id)) id = 'meadow';
+    const profile = profiles[id];
+    const mask = new Uint8Array(W * H);
+    const top = new Uint16Array(W);
+    if (venues[id]) buildVenue(id, mask, top);
+    else buildCoast(profile, mask, top);
 
     return {
         id, width: W, height: H, water: WATER, mask, revision: 0,
@@ -380,7 +388,7 @@ function ink(hex) {
 
 function cutaway(land, p, texture, original) {
     const { mask } = land;
-    const edge = p.edge.map(ink), grass = p.grass.map(ink);
+    const edge = p.edge.map(ink), grass = p.grass?.map(ink);
     return layer(CUT_H + 24, c => {
         const pixels = c.createImageData(W, CUT_H);
         const dst = new Uint32Array(pixels.data.buffer);
@@ -390,9 +398,12 @@ function cutaway(land, p, texture, original) {
                 const k = y * W + x;
                 if (!mask[k]) continue;
                 const z = k - CUT_TOP * W;
-                const depth = y - original[x];
+                const depth = original ? y - original[x] : 0;
                 if (!mask[k - 3] || !mask[k + 3] || !mask[k - 3 * W] || !mask[k + 3 * W]) dst[z] = edge[0];
-                else if (depth < grassDepth + 12) {
+                else if (!original) {
+                    // Metal, bricks and beams are already painted. Highlight only freshly exposed cuts.
+                    dst[z] = (!mask[k - 6 * W] || !mask[k - 5] || !mask[k + 5]) ? edge[2] : texture[z];
+                } else if (depth < grassDepth + 12) {
                     dst[z] = depth < 7 ? grass[0] : depth < 10 + grassDepth * .21 ? grass[1] :
                         depth < grassDepth ? grass[2] : depth < grassDepth + 6 ? grass[3] : grass[4];
                 } else if (!mask[k - 8 * W] || !mask[k + 7] || !mask[k - 7]) dst[z] = edge[2];
@@ -403,7 +414,7 @@ function cutaway(land, p, texture, original) {
         }
         c.putImageData(pixels, 0, 24);
         c.translate(0, 24 - CUT_TOP);
-        sprouts(c, land, original, p);
+        if (original) sprouts(c, land, original, p);
     });
 }
 
@@ -460,7 +471,8 @@ function atmosphere(c, id, t, p) {
 export class Landscape {
     constructor(land) {
         this.land = land;
-        this.palette = inks[land.id];
+        this.venue = venues[land.id];
+        this.palette = this.venue ?? inks[land.id];
         this.revision = -1;
     }
 
@@ -469,12 +481,17 @@ export class Landscape {
         if (!this.sky) {
             const rand = dice(land.id === 'meadow' ? 22134 : land.id === 'dusk' ? 29641 : 32274);
             this.sky = layer(WATER + 16, ctx => {
+                if (this.venue) return venueSky(ctx, p, rand);
                 sky(ctx, land.id, p, rand);
                 clouds(ctx, p, land.id, rand);
                 coast(ctx, land.id, p, rand);
             });
-            this.original = Uint16Array.from({ length: W }, (_, x) => coastY(profiles[land.id], x));
-            const ctx = layer(CUT_H, g => strata(g, land.id, p, rand), true).getContext('2d');
+            if (!this.venue) this.original = Uint16Array.from({ length: W }, (_, x) => coastY(profiles[land.id], x));
+            const ctx = layer(CUT_H, g => {
+                if (!this.venue) return strata(g, land.id, p, rand);
+                g.translate(0, -CUT_TOP);
+                venueTexture(g, land.id, rand);
+            }, true).getContext('2d');
             this.texture = new Uint32Array(ctx.getImageData(0, 0, W, CUT_H).data.buffer);
         }
         if (this.revision !== land.revision) {
@@ -487,7 +504,8 @@ export class Landscape {
         }
         c.save();
         c.drawImage(this.sky, 0, 0);
-        atmosphere(c, land.id, steady ? 0 : time, p);
+        if (this.venue) venueMotion(c, land.id, steady ? 0 : time);
+        else atmosphere(c, land.id, steady ? 0 : time, p);
         c.drawImage(this.ground, 0, CUT_TOP - 24);
         c.restore();
     }
@@ -496,6 +514,11 @@ export class Landscape {
         const p = this.palette, t = steady ? 0 : time;
         c.save();
         c.translate(0, WATER);
+        if (this.venue && this.venue.hazard !== 'water') {
+            venueHazard(c, this.venue, t);
+            c.restore();
+            return;
+        }
         c.lineJoin = 'round';
         for (let j = 0; j < 2; j++) {
             c.beginPath();

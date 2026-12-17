@@ -48,9 +48,11 @@ class SideOnline {
         this.messages = [];
         this.transport = api.sideTransport();
         this.transport.on('Room', room => {
-            if (room.token === this.room?.token) this.update(room);
+            if (this.ready && !this.rejoining && room.token === this.room?.token) this.update(room);
         });
-        this.transport.on('Frame', frame => this.frame(frame));
+        this.transport.on('Frame', frame => {
+            if (!this.rejoining) this.frame(frame);
+        });
         this.transport.on('Closed', reason => {
             if (this.closed) return;
             toast(reason);
@@ -89,7 +91,13 @@ class SideOnline {
             if (this.closed) return;
             banner(null);
             this.ready = true;
-            if (this.room) await this.join(this.room.token);
+            if (this.room) {
+                // Frame sequence numbers restart when the server reloads a save.
+                // Rebuild from the complete Join snapshot, including the terrain edits.
+                this.rejoining = true;
+                try { await this.join(this.room.token); }
+                finally { this.rejoining = false; }
+            }
             else if (this.menu.panel === 'side-connect') this.browse();
             else await this.refresh();
         });
@@ -103,7 +111,7 @@ class SideOnline {
         banner(null);
         this.menu.openPanel('side-retry', el('section', 'panel narrow', [
             this.menu.head('Klassik 2D'),
-            el('p', 'lead', 'Keine Verbindung zum Spielserver. Dein Platz bleibt bei einem Abbruch bis zu einer Minute reserviert.'),
+            el('p', 'lead', 'Keine Verbindung zum Spielserver. Bei einem Abbruch bleibt dein Platz eine Minute frei. Nach einem Serverneustart findest du gespeicherte Partien unter „Deine Partien“.'),
             button('Erneut verbinden', { className: 'btn primary', iconName: 'refresh', onClick: () => this.connect(token) }),
         ]));
     }
@@ -158,6 +166,7 @@ class SideOnline {
             if (method === 'Join') this.browse();
             return;
         }
+        if (this.rejoining) this.menu.stopClassic();
         route(room.token);
         this.update(room);
     }
@@ -165,6 +174,7 @@ class SideOnline {
     update(room) {
         if (this.closed) return;
         this.room = room;
+        if (room.rewarded && !room.settling) this.refreshProgress(room);
         if (room.status === 'lobby') {
             if (this.menu.panel === 'side-lobby') this.panel.updateRoom(room);
             else {
@@ -195,18 +205,40 @@ class SideOnline {
         } else this.sync();
     }
 
+    // Keep the signed-in player object stable while the profile refresh is in flight.
+    // The title screen also reloads /home with the latest statistics and history on exit.
+    async refreshProgress(room) {
+        const key = room.token + '/' + room.round;
+        const mine = room.teams.find(t => t.playerId === this.player.id);
+        if (!mine || this.rewardKey === key) return;
+        this.rewardKey = key;
+        try {
+            const profile = await api.get('/profile');
+            if (this.rewardKey === key && session.player === this.player) {
+                this.player.level = profile.level;
+                this.player.xp = profile.xp;
+            }
+        } catch {
+            if (this.rewardKey === key) this.rewardKey = null;
+        }
+    }
+
     async sync() {
-        if (this.syncing || !this.room || this.closed) return;
+        if (this.syncing || !this.room || this.closed || !this.ready || this.rejoining) return;
+        const before = this.room;
         this.syncing = true;
         const room = await this.call('Sync');
         this.syncing = false;
-        if (room && room.token === this.room?.token && room.round >= this.room.round) this.update(room);
+        if (room && this.ready && !this.rejoining && before === this.room &&
+            room.token === before.token && room.round >= before.round) this.update(room);
     }
 
     chat(text) { return this.call('Chat', text); }
     chatPanel() { return lobbyChat(this, 'Spielchat'); }
     input(...args) {
-        if (this.ready && !this.pending && this.room?.status === 'running') this.transport.send('Input', ...args);
+        if (this.ready && !this.pending && !this.rejoining && this.room?.status === 'running' && !this.room.paused) {
+            this.transport.send('Input', ...args);
+        }
     }
 
     inviteUrl() {
@@ -219,9 +251,17 @@ class SideOnline {
         if (this.pending) return;
         if (this.menu.panel === 'classic-setup') return this.browse();
         if (!this.room || !this.ready) return this.menu.closePanel();
+        if (this.room.rewarded) this.refreshProgress(this.room);
         this.pending = true;
-        await this.call('Leave');
-        this.pending = false;
+        try {
+            // A paused save can be revisited without forfeiting the team.
+            await this.transport.invoke(this.room.paused ? 'Defer' : 'Leave');
+        } catch {
+            if (!this.closed) toast('Die Partie konnte nicht verlassen werden. Bitte versuche es erneut.');
+            return;
+        } finally {
+            this.pending = false;
+        }
         this.browse();
     }
 

@@ -2,6 +2,7 @@ using BunnyWarfare.Data;
 using BunnyWarfare.Game;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 
 namespace BunnyWarfare.Tests;
 
@@ -181,6 +182,8 @@ public sealed class SideRoomTests
     {
         var services = new ServiceCollection().AddLogging();
         services.AddSignalR();
+        var name = Guid.NewGuid().ToString();
+        services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(name));
         services.AddSingleton<SideRooms>();
         await using var container = services.BuildServiceProvider();
         var rooms = container.GetRequiredService<SideRooms>();
@@ -202,5 +205,6 @@ public sealed class SideRoomTests
         Assert.Equal(0, rooms.Stats().Running);
         await rooms.LeaveAsync("b", false);
         Assert.Empty(rooms.ListRooms());
+        await rooms.CheckpointAsync(CancellationToken.None);
     }
 }

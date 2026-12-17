@@ -29,7 +29,58 @@ internal sealed class SideTerrain
                 (436, 429), (489, 365), (553, 364), (561, 380), (579, 442), (590, 445), (600, 625), (624, 543), (644, 511), (720, 507)],
             [(0, 26), (600, 624)],
             [(207, 690, 96, 123), (391, 579, 92, 63), (497, 487, 36, 44), (708, 700, 54, 80)])),
+        ["city"] = Platforms(
+            (33, 205, 402, 682),
+            (254, 395, 465, 682),
+            (447, 579, 410, 682),
+            (634, 720, 355, 682),
+            (43, 82, 369, 402),
+            (350, 386, 440, 465)),
+        ["mine"] = Platforms(
+            (31, 201, 481, 682),
+            (201, 253, 481, 505),
+            (253, 371, 419, 682),
+            (371, 404, 419, 443),
+            (440, 473, 503, 527),
+            (473, 566, 376, 507),
+            (484, 555, 507, 536),
+            (560, 720, 438, 464),
+            (351, 431, 578, 682),
+            (431, 496, 578, 603),
+            (496, 535, 592, 682),
+            (535, 619, 584, 611),
+            (619, 704, 543, 682)),
+        ["factory"] = Platforms(
+            (37, 201, 356, 397),
+            (243, 376, 430, 473),
+            (421, 583, 506, 552),
+            (633, 720, 427, 466),
+            (44, 119, 397, 682),
+            (138, 275, 516, 550),
+            (296, 449, 597, 630),
+            (324, 365, 630, 682),
+            (556, 682, 624, 654),
+            (660, 720, 466, 682)),
     };
+
+    // Mirrors the left-hand rectangles from side/venues.js. Half-open intervals also let a
+    // platform have a second floor, an open shaft or a destructible span below its surface.
+    private static BitArray Platforms(params (int Left, int Right, int Top, int Bottom)[] sections)
+    {
+        var result = new BitArray(Width * Water);
+        foreach (var (left, right, top, bottom) in sections)
+        {
+            for (var y = top; y < bottom; y++)
+            {
+                for (var x = left; x < right; x++)
+                {
+                    result[Width * y + x] = true;
+                    result[Width * y + Width - 1 - x] = true;
+                }
+            }
+        }
+        return result;
+    }
 
     private readonly BitArray mask;
 

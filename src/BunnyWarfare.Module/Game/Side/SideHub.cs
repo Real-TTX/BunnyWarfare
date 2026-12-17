@@ -58,7 +58,7 @@ public sealed class SideHub(AppDbContext db, SideRooms rooms) : Hub
     public SideRoomDto[] ListRooms()
     {
         UserSession.Listings.Take();
-        return rooms.ListRooms();
+        return rooms.ListRooms(UserSession.Player.Id);
     }
 
     public Task<SideRoomDto> Create(string map, int count, int size, int seconds, bool isPublic)
@@ -74,6 +74,8 @@ public sealed class SideHub(AppDbContext db, SideRooms rooms) : Hub
     }
 
     public Task Leave() => rooms.LeaveAsync(Context.ConnectionId, disconnected: false);
+
+    public Task Defer() => rooms.DeferAsync(Context.ConnectionId);
 
     public SideRoomDto Sync()
     {
@@ -91,6 +93,8 @@ public sealed class SideHub(AppDbContext db, SideRooms rooms) : Hub
     public Task RemoveTeam(int index) => HostCommand((room, id, now) => room.RemoveTeam(id, index, now));
     public Task Start() => HostCommand((room, id, now) => room.Start(id, false, now));
     public Task Rematch() => HostCommand((room, id, now) => room.Start(id, true, now));
+
+    public Task Resume() => HostCommand((room, id, now) => room.Resume(id, now));
 
     public Task Surrender()
     {

@@ -74,6 +74,21 @@ public static class PlayerLogic
         return player;
     }
 
+    // A player can finish two online games at the same time. Both modes lock the
+    // relevant player rows in the same order before reading and updating progress.
+    internal static async Task<Dictionary<long, Player>> ForResultsAsync(AppDbContext db, Actor actor, long[] ids)
+    {
+        Guard.Admin(actor);
+        if (db.Database.IsNpgsql())
+        {
+            var players = await db.Players.FromSql($"""
+                SELECT * FROM bunnywarfare."Player" WHERE "Id" = ANY ({ids}) ORDER BY "Id" FOR UPDATE
+                """).ToListAsync();
+            return players.Where(p => p.UpdateState != UpdateState.Deleted).ToDictionary(p => p.Id);
+        }
+        return await Alive(db).Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+    }
+
     public static async Task<PagedResult<PlayerRow>> ListAsync(AppDbContext db, Actor actor, ListRequest request)
     {
         Guard.Admin(actor);
@@ -205,10 +220,16 @@ public static class PlayerLogic
         }
 
         // the rank is by wins, then kills, then damage; another sort only changes the order of the rows
-        var ranked = await query.OrderByDescending(p => p.GamesWon).ThenByDescending(p => p.Kills).ThenByDescending(p => p.DamageDealt).ThenBy(p => p.DisplayName)
+        static IOrderedQueryable<Player> ByRank(IQueryable<Player> entries) => entries
+            .OrderByDescending(p => p.GamesWon).ThenByDescending(p => p.Kills).ThenByDescending(p => p.DamageDealt)
+            .ThenBy(p => p.DisplayName).ThenBy(p => p.Id);
+        // Keep a player's overall rank when searching for a name or filtering the list.
+        var positions = query == all ? null : (await ByRank(all).Select(p => p.Id).ToListAsync())
+            .Select((id, i) => (id, rank: i + 1)).ToDictionary(x => x.id, x => x.rank);
+        var ranked = await ByRank(query)
             .Select(p => new { p.Id, p.DisplayName, p.TeamName, p.TeamColor, p.GamesPlayed, p.GamesWon, p.Kills, p.DamageDealt, p.Xp, p.Fur, p.Outfit, p.Face, p.Frame })
             .ToListAsync();
-        var rows = ranked.Select((p, i) => new LeaderboardRow(i + 1, p.Id, p.DisplayName, p.TeamName, p.TeamColor, p.GamesPlayed, p.GamesWon, p.Kills, p.DamageDealt,
+        var rows = ranked.Select((p, i) => new LeaderboardRow(positions?.GetValueOrDefault(p.Id, i + 1) ?? i + 1, p.Id, p.DisplayName, p.TeamName, p.TeamColor, p.GamesPlayed, p.GamesWon, p.Kills, p.DamageDealt,
             Cosmetics.LevelOf(p.Xp), p.Fur, p.Outfit, p.Face, p.Frame));
         rows = request.Sort switch
         {
@@ -233,9 +254,12 @@ public static class PlayerLogic
             return new PlayerStats(me.GamesPlayed, me.GamesWon, me.Kills, me.DamageDealt, 0);
         }
 
-        var better = await Alive(db).Where(p => !p.IsGuest).CountAsync(p => p.GamesWon > me.GamesWon
-                                                                           || (p.GamesWon == me.GamesWon && p.Kills > me.Kills)
-                                                                           || (p.GamesWon == me.GamesWon && p.Kills == me.Kills && p.DamageDealt > me.DamageDealt));
+        var better = await Alive(db).Where(p => !p.IsGuest).CountAsync(p =>
+            p.GamesWon > me.GamesWon ||
+            p.GamesWon == me.GamesWon && (p.Kills > me.Kills ||
+            p.Kills == me.Kills && (p.DamageDealt > me.DamageDealt ||
+            p.DamageDealt == me.DamageDealt && (string.Compare(p.DisplayName, me.DisplayName) < 0 ||
+            p.DisplayName == me.DisplayName && p.Id < me.Id))));
         return new PlayerStats(me.GamesPlayed, me.GamesWon, me.Kills, me.DamageDealt, better + 1);
     }
 

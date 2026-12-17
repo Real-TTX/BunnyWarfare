@@ -1,29 +1,64 @@
+using BunnyWarfare.Business;
 using BunnyWarfare.Data;
 using Microsoft.AspNetCore.SignalR;
 
 namespace BunnyWarfare.Game;
 
 /// <summary>
-/// A bounded pool of ephemeral 2D rooms. State changes and snapshot creation are serialized,
-/// while SignalR writes run outside the simulation. No frame or cut list is stored in the database.
+/// State changes and snapshots are serialized. SignalR and PostgreSQL writes
+/// run outside the simulation, with at most one writer of each kind per room.
 /// </summary>
-public sealed class SideRooms(IHubContext<SideHub> hub, ILogger<SideRooms> log)
+public sealed class SideRooms(IHubContext<SideHub> hub, ILogger<SideRooms> log, IServiceScopeFactory scopes)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, SideRoom> _rooms = [];
     private readonly Dictionary<Guid, Task> _writes = [];
 
+    private readonly Dictionary<Guid, Task> _saving = [];
+    private readonly CancellationTokenSource _stopSaving = new();
+
+    internal async Task RestoreAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTime.UtcNow;
+        await SideMatchLogic.ExpireAsync(db, Actor.System, now, ct);
+        var saved = await SideMatchLogic.LoadAsync(db, Actor.System, now, ct);
+        foreach (var row in saved)
+        {
+            try
+            {
+                var checkpoint = SideMatchLogic.Read(row);
+                if (checkpoint.Closed) continue;
+                var room = new SideRoom(checkpoint, now);
+                lock (_gate) _rooms.TryAdd(room.Token, room);
+            }
+            catch (Exception e)
+            {
+                log.LogError(e, "Could not restore 2D checkpoint {Id}", row.Id);
+            }
+        }
+        log.LogInformation("Restored {Count} 2D rooms", _rooms.Count);
+    }
+
+    internal async Task CleanupAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await SideMatchLogic.ExpireAsync(db, Actor.System, DateTime.UtcNow, ct);
+    }
+
     public (long[] Players, int Running) Stats()
     {
         lock (_gate)
-            return (_rooms.Values.SelectMany(r => r.Players).Distinct().ToArray(), _rooms.Values.Count(r => r.Status == "running"));
+            return (_rooms.Values.SelectMany(r => r.Players).Distinct().ToArray(), _rooms.Values.Count(r => r.Status == "running" && !r.Paused));
     }
 
-    public SideRoomDto[] ListRooms()
+    public SideRoomDto[] ListRooms(long playerId = 0)
     {
         lock (_gate)
-            return _rooms.Values.Where(r => r.IsPublic && r.Status != "over")
-                .OrderBy(r => r.Status != "lobby").Select(r => r.Snapshot()).ToArray();
+            return _rooms.Values.Where(r => r.Status != "over" && (r.Mine(playerId) || r.IsPublic && !r.Paused))
+                .OrderByDescending(r => r.Mine(playerId)).ThenBy(r => r.Status != "lobby").Select(r => r.Snapshot()).ToArray();
     }
 
     // One room per connection. Never take the connection id or player id from a command payload.
@@ -62,6 +97,17 @@ public sealed class SideRooms(IHubContext<SideHub> hub, ILogger<SideRooms> log)
         }
         await delivery;
         return result;
+    }
+
+    internal Task DeferAsync(string connection)
+    {
+        lock (_gate)
+        {
+            var room = Current(connection);
+            if (!room.Paused) throw new HubException("Die Partie läuft bereits wieder.");
+            room.Leave(connection, disconnected: true, DateTime.UtcNow);
+            return Flush(room);
+        }
     }
 
     internal SideRoomDto Sync(string connection)
@@ -115,6 +161,73 @@ public sealed class SideRooms(IHubContext<SideHub> hub, ILogger<SideRooms> log)
 
     private Task Flush(SideRoom room)
     {
+        if (room.Dirty && !_saving.ContainsKey(room.Token))
+            _saving[room.Token] = SaveLoopAsync(room);
+        return SendUpdates(room);
+    }
+
+    // Coalesce changes made during a write. Never persist an old frame over a newer
+    // checkpoint, and never let a slow disk stall the game loop or a different room.
+    private async Task SaveLoopAsync(SideRoom room)
+    {
+        await Task.Yield();
+        var retry = 1;
+        while (!_stopSaving.IsCancellationRequested)
+        {
+            SideCheckpoint checkpoint;
+            lock (_gate)
+            {
+                if (!room.Dirty)
+                {
+                    _saving.Remove(room.Token);
+                    return;
+                }
+                checkpoint = room.Capture(DateTime.UtcNow);
+            }
+
+            try
+            {
+                using var scope = scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var result = await SideMatchLogic.SaveAsync(db, Actor.System, checkpoint);
+                lock (_gate)
+                {
+                    room.Committed(checkpoint.Round, result);
+                    _ = SendUpdates(room);
+                }
+                retry = 1;
+            }
+            catch (Exception e)
+            {
+                log.LogError(e, "Saving a 2D checkpoint failed. Retrying in {Delay}s", retry);
+                lock (_gate)
+                {
+                    room.MarkUnsaved();
+                    _ = SendUpdates(room);
+                }
+                await Task.Delay(TimeSpan.FromSeconds(retry), _stopSaving.Token);
+                retry = Math.Min(30, retry * 2);
+            }
+        }
+    }
+
+    internal Task CheckpointAsync(CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            foreach (var room in _rooms.Values)
+            {
+                room.Dirty = true;
+                _ = Flush(room);
+            }
+            return Task.WhenAll(_saving.Values).WaitAsync(ct);
+        }
+    }
+
+    internal void StopSaving() => _stopSaving.Cancel();
+
+    private Task SendUpdates(SideRoom room)
+    {
         var previous = _writes.GetValueOrDefault(room.Token, Task.CompletedTask);
         if (room.Closed)
         {
@@ -147,12 +260,32 @@ public sealed class SideRooms(IHubContext<SideHub> hub, ILogger<SideRooms> log)
     }
 }
 
-public sealed class SideTicker(SideRooms rooms) : BackgroundService
+public sealed class SideTicker(SideRooms rooms, ILogger<SideTicker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
+        var nextCleanup = DateTime.UtcNow.AddHours(1);
         while (await timer.WaitForNextTickAsync(stoppingToken))
-            rooms.Tick(DateTime.UtcNow);
+        {
+            var now = DateTime.UtcNow;
+            rooms.Tick(now);
+            if (now < nextCleanup) continue;
+            nextCleanup = now.AddHours(1);
+            _ = ExpireAsync(stoppingToken);
+        }
+    }
+
+    private async Task ExpireAsync(CancellationToken ct)
+    {
+        try { await rooms.CleanupAsync(ct); }
+        catch (Exception e) when (!ct.IsCancellationRequested) { log.LogWarning(e, "2D save cleanup failed"); }
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        try { await rooms.CheckpointAsync(cancellationToken); }
+        finally { rooms.StopSaving(); }
     }
 }
